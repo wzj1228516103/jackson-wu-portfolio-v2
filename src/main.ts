@@ -111,14 +111,22 @@ async function bootstrap(): Promise<void> {
     },
   });
 
-  // Central 3D Scene Stage (single WebGL pipeline + lazy per-scene chunks + compressed WebP fallback)
+  // Central 3D Scene Stage (single WebGL pipeline + lazy per-scene chunks + R3 Scene A + WebP/AVIF fallback)
   const stage = new SceneStage({
     i18n,
     onStudioHotspot: (id: StudioHotspotId, trigger) => {
+      if (trigger) {
+        // 热点按钮单击：按 6/3/1/2 切换同组项目筛选，再次点选或点「清除筛选」恢复 12 项
+        const nextFilter = projectIndex.toggleStudioTargetFilter(id);
+        stage.setActiveStudioFilter(nextFilter);
+        stage.setStudioHighlight(nextFilter ?? activeProject.studioTarget, nextFilter ? null : activeProject.id);
+        return;
+      }
+      // 3D 画布直接点击物件：保持既有快捷交互体验
       if (id === "coreBox") {
-        switchScene("core", trigger);
+        switchScene("core", null);
       } else if (id === "pet") {
-        switchScene("pet", trigger);
+        switchScene("pet", null);
       } else if (id === "server") {
         profilePanel.scrollToAnchor("#skills");
       } else {
@@ -157,7 +165,7 @@ async function bootstrap(): Promise<void> {
     i18n,
     onSelectProject: (project) => {
       activeProject = project;
-      stage.setStudioHighlight(project.studioTarget);
+      stage.setStudioHighlight(project.studioTarget, project.id);
       stage.setCoreLayer(project.coreLayer);
       if (assistant.isExpanded) {
         assistant.setExpanded(false);
@@ -166,10 +174,11 @@ async function bootstrap(): Promise<void> {
     },
     onHoverProject: (project) => {
       if (project) {
-        stage.setStudioHighlight(project.studioTarget);
+        stage.setStudioHighlight(project.studioTarget, project.id);
         if (currentScene === "core") stage.setCoreLayer(project.coreLayer);
       } else {
-        stage.setStudioHighlight(activeProject.studioTarget);
+        const activeFilter = projectIndex.getStudioTargetFilter();
+        stage.setStudioHighlight(activeFilter ?? activeProject.studioTarget, activeFilter ? null : activeProject.id);
       }
     },
     onPlayDemo: (project, trigger) => {
@@ -177,6 +186,10 @@ async function bootstrap(): Promise<void> {
       videoDialog.openProject(project, trigger);
     },
     onCountChange: (count) => header.setProjectCount(count),
+    onStudioFilterChange: (target) => {
+      stage.setActiveStudioFilter(target);
+      stage.setStudioHighlight(target ?? activeProject.studioTarget, target ? null : activeProject.id);
+    },
   });
 
   // Right Column: Profile Panel + Assistant
@@ -186,7 +199,7 @@ async function bootstrap(): Promise<void> {
     onSelectProject: (project) => {
       activeProject = project;
       projectIndex.setSelectedProject(project.id);
-      stage.setStudioHighlight(project.studioTarget);
+      stage.setStudioHighlight(project.studioTarget, project.id);
       stage.setCoreLayer(project.coreLayer);
     },
   });
@@ -323,7 +336,7 @@ async function bootstrap(): Promise<void> {
   header.setScene(currentScene);
   switcher.setScene(currentScene);
   header.setMotionPaused(stage.isMotionPaused, stage.isSystemReducedMotion);
-  stage.setStudioHighlight(activeProject.studioTarget);
+  stage.setStudioHighlight(activeProject.studioTarget, activeProject.id);
   if (currentScene === "pet") {
     assistant.setExpanded(true);
   }

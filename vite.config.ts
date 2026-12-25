@@ -12,6 +12,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes("meshopt_decoder")) return "meshopt";
           if (id.includes("node_modules/three")) return "vendor-three";
           if (id.includes("node_modules/marked")) return "vendor-marked";
           return undefined;

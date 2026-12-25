@@ -23,6 +23,14 @@ export interface V2Messages {
   "scene.hotspot.coreBox": string;
   "scene.hotspot.server": string;
   "scene.hotspot.pet": string;
+  "studio.object.monitor": string;
+  "studio.object.coreBox": string;
+  "studio.object.server": string;
+  "studio.object.pet": string;
+  "studio.hotspot.projects": string;
+  "studio.hotspot.clear": string;
+  "studio.poster.alt": string;
+  "studio.poster.retry": string;
   "core.layer.lid": string;
   "core.layer.heatsink": string;
   "core.layer.processor": string;
@@ -116,6 +124,14 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "scene.hotspot.coreBox": "核心拆解",
     "scene.hotspot.server": "技术栈",
     "scene.hotspot.pet": "和桌宠聊聊",
+    "studio.object.monitor": "双屏",
+    "studio.object.coreBox": "计算核心",
+    "studio.object.server": "主机",
+    "studio.object.pet": "桌宠",
+    "studio.hotspot.projects": "查看{object}相关项目，共{count}个",
+    "studio.hotspot.clear": "清除筛选",
+    "studio.poster.alt": "雨夜工作室，双屏、计算核心和桌宠",
+    "studio.poster.retry": "重新加载",
     "core.layer.lid": "01 · 交互 · NoShitUi-skill",
     "core.layer.heatsink": "02 · 服务 · 移动端社区微服务",
     "core.layer.processor": "03 · 智能 · AI 语音桌宠",
@@ -207,6 +223,14 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "scene.hotspot.coreBox": "核心拆解",
     "scene.hotspot.server": "技術堆疊",
     "scene.hotspot.pet": "和桌寵聊聊",
+    "studio.object.monitor": "雙螢幕",
+    "studio.object.coreBox": "計算核心",
+    "studio.object.server": "主機",
+    "studio.object.pet": "桌寵",
+    "studio.hotspot.projects": "查看{object}相關專案，共{count}個",
+    "studio.hotspot.clear": "清除篩選",
+    "studio.poster.alt": "雨夜工作室，雙螢幕、計算核心與桌寵",
+    "studio.poster.retry": "重新載入",
     "core.layer.lid": "01 · 互動 · NoShitUi-skill",
     "core.layer.heatsink": "02 · 服務 · 行動端社群微服務",
     "core.layer.processor": "03 · 智慧 · AI 語音桌寵",
@@ -298,6 +322,14 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "scene.hotspot.coreBox": "Explore core",
     "scene.hotspot.server": "Tech stack",
     "scene.hotspot.pet": "Ask my pet",
+    "studio.object.monitor": "dual monitors",
+    "studio.object.coreBox": "compute core",
+    "studio.object.server": "workstation",
+    "studio.object.pet": "desktop pet",
+    "studio.hotspot.projects": "Show {count} projects linked to {object}",
+    "studio.hotspot.clear": "Clear filter",
+    "studio.poster.alt": "Rainy night studio with dual monitors, compute core, and desktop pet",
+    "studio.poster.retry": "Reload",
     "core.layer.lid": "01 · Interface · NoShitUi-skill",
     "core.layer.heatsink": "02 · Services · Community Microservices",
     "core.layer.processor": "03 · Intelligence · Voice AI Pet",
@@ -389,6 +421,14 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "scene.hotspot.coreBox": "コア分解",
     "scene.hotspot.server": "技術スタック",
     "scene.hotspot.pet": "ペットに聞く",
+    "studio.object.monitor": "デュアルモニター",
+    "studio.object.coreBox": "計算コア",
+    "studio.object.server": "ワークステーション",
+    "studio.object.pet": "デスクペット",
+    "studio.hotspot.projects": "{object}に関連するプロジェクト（全{count}件）を表示",
+    "studio.hotspot.clear": "絞り込みを解除",
+    "studio.poster.alt": "雨夜のスタジオ：デュアルモニター、計算コア、デスクペット",
+    "studio.poster.retry": "再読み込み",
     "core.layer.lid": "01 · UI · NoShitUi-skill",
     "core.layer.heatsink": "02 · サービス · コミュニティ刷新",
     "core.layer.processor": "03 · AI · 音声デスクペット",

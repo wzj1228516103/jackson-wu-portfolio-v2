@@ -1,12 +1,21 @@
 import * as THREE from "three";
 import type { CoreLayerId, PetMood, StudioHotspotId } from "../types";
 
+export interface ProjectedAnchor {
+  u: number;
+  v: number;
+  visible: boolean;
+}
+
 export interface SceneMountContext {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   width: number;
   height: number;
+  getSharedEnvTexture: () => THREE.Texture;
+  onSceneAssetsReady?: () => void;
+  onSceneAssetsError?: () => void;
   onStudioHotspot?: (id: StudioHotspotId) => void;
   onCoreLayerSelect?: (layer: CoreLayerId) => void;
   onPetInteract?: () => void;
@@ -15,9 +24,11 @@ export interface SceneMountContext {
 export interface InteractiveSceneController {
   update(dt: number, elapsed: number, pointer: { x: number; y: number }): void;
   resize(width: number, height: number): void;
+  getActiveCamera?(): THREE.Camera;
+  getProjectedAnchors?(): Record<StudioHotspotId, ProjectedAnchor> | null;
   onPointerDrag?(dx: number, dy: number): void;
   onPointerTap?(ndcX: number, ndcY: number): void;
-  setHighlightedTarget?(targetId: string | null): void;
+  setHighlightedTarget?(targetId: string | null, projectId?: string | null): void;
   setExplode?(value: number): void;
   resetView?(): void;
   setPetMood?(mood: PetMood, audioLevel: number): void;

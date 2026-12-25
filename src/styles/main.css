@@ -369,6 +369,36 @@ button, input, select {
   border-color: var(--acc);
 }
 
+.project-studio-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--acc) 14%, var(--layer));
+  border: 1px solid color-mix(in srgb, var(--acc) 45%, transparent);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.studio-filter-clear-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--acc) 55%, transparent);
+  background: transparent;
+  color: var(--acc);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.studio-filter-clear-btn:hover {
+  background: var(--acc);
+  color: var(--on);
+}
+
 .project-scroll {
   flex: 1;
   min-height: 0;
@@ -592,12 +622,44 @@ button, input, select {
   height: 100%;
 }
 
+.stage-poster-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 1;
+  transition: opacity 180ms var(--ease);
+}
+
+.stage-poster-host.is-faded {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage-poster-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .stage-poster-img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+
+.stage-poster-picture:not([data-poster-scene="studio"]) .stage-poster-img {
   mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, #000 66%, transparent 98%);
+}
+
+.stage-poster-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 11, 21, 0.72);
 }
 
 .stage-loading,
@@ -677,28 +739,30 @@ button, input, select {
 }
 
 .spot-dot {
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(5, 13, 28, 0.88);
+  background: rgba(5, 13, 28, 0.9);
   border: 1.5px solid rgba(255, 255, 255, 0.82);
   color: var(--ink);
   font-weight: 800;
   font-size: 15px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
-  transition: transform 160ms var(--ease), background-color 160ms var(--ease), color 160ms var(--ease);
+  transition: transform 150ms var(--ease), background-color 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease);
 }
 
 .studio-spot:hover .spot-dot,
 .studio-spot:focus-visible .spot-dot,
-.studio-spot.is-highlighted .spot-dot {
+.studio-spot.is-highlighted .spot-dot,
+.studio-spot.is-pressed .spot-dot,
+.studio-spot[aria-pressed="true"] .spot-dot {
   background: var(--acc);
   border-color: var(--acc);
   color: var(--on);
-  transform: scale(1.12);
+  transform: scale(1.1);
   box-shadow: 0 0 22px color-mix(in srgb, var(--acc) 60%, transparent);
 }
 
@@ -715,12 +779,13 @@ button, input, select {
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 160ms var(--ease);
+  transition: opacity 150ms var(--ease);
 }
 
 .studio-spot:hover .spot-tip,
 .studio-spot:focus-visible .spot-tip,
-.studio-spot.is-highlighted .spot-tip {
+.studio-spot.is-highlighted .spot-tip,
+.studio-spot[aria-pressed="true"] .spot-tip {
   opacity: 1;
 }
 

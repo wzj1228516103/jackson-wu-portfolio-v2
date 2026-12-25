@@ -1,6 +1,6 @@
 import { PROJECTS } from "../data/portfolioData";
 import type { I18nService } from "../i18n";
-import type { ProjectCategory, ProjectItem } from "../types";
+import type { ProjectCategory, ProjectItem, StudioHotspotId } from "../types";
 
 export interface ProjectIndexOptions {
   i18n: I18nService;
@@ -8,6 +8,7 @@ export interface ProjectIndexOptions {
   onHoverProject: (project: ProjectItem | null) => void;
   onPlayDemo: (project: ProjectItem, trigger: HTMLElement) => void;
   onCountChange: (count: number) => void;
+  onStudioFilterChange?: (target: StudioHotspotId | null) => void;
 }
 
 const CATEGORIES: readonly { id: ProjectCategory; label: string }[] = [
@@ -35,8 +36,12 @@ export class ProjectIndex {
   private stars: Record<string, number> = {};
 
   private activeCategory: ProjectCategory = "all";
+  private activeStudioTarget: StudioHotspotId | null = null;
   private searchQuery = "";
   private activeProjectId: string = PROJECTS[0].id;
+  private studioFilterBarEl!: HTMLElement;
+  private studioFilterTextEl!: HTMLElement;
+  private studioFilterClearBtn!: HTMLButtonElement;
 
   constructor(private opts: ProjectIndexOptions) {
     this.i18n = opts.i18n;
@@ -59,7 +64,11 @@ export class ProjectIndex {
         <input type="search" class="project-search-input" data-project-search autocomplete="off" />
       </div>
       <div class="project-filters" role="group" data-project-filters></div>
-      <p id="filter-status" class="sr-only" role="status" data-filter-status></p>
+      <div class="project-studio-filter-bar" data-studio-filter-bar hidden>
+        <span data-studio-filter-text></span>
+        <button type="button" class="studio-filter-clear-btn" data-studio-filter-clear></button>
+      </div>
+      <p id="filter-status" class="sr-only" role="status" aria-live="polite" data-filter-status></p>
       <div class="project-scroll" role="region" tabindex="0" data-project-scroll>
         <div class="project-list" data-project-list></div>
         <div class="project-empty" data-project-empty hidden>
@@ -77,6 +86,13 @@ export class ProjectIndex {
     this.emptyEl = this.el.querySelector("[data-project-empty]")!;
     this.emptyTextEl = this.el.querySelector("[data-empty-text]")!;
     this.clearFilterBtn = this.el.querySelector("[data-clear-filter]")!;
+    this.studioFilterBarEl = this.el.querySelector("[data-studio-filter-bar]")!;
+    this.studioFilterTextEl = this.el.querySelector("[data-studio-filter-text]")!;
+    this.studioFilterClearBtn = this.el.querySelector("[data-studio-filter-clear]")!;
+
+    this.studioFilterClearBtn.addEventListener("click", () => {
+      this.setStudioTargetFilter(null);
+    });
 
     for (const cat of CATEGORIES) {
       const btn = document.createElement("button");
@@ -164,9 +180,32 @@ export class ProjectIndex {
 
   clearFilters(): void {
     this.activeCategory = "all";
+    const hadStudioTarget = this.activeStudioTarget !== null;
+    this.activeStudioTarget = null;
     this.searchQuery = "";
     this.searchInput.value = "";
     this.applyFilters();
+    if (hadStudioTarget) this.opts.onStudioFilterChange?.(null);
+  }
+
+  getStudioTargetFilter(): StudioHotspotId | null {
+    return this.activeStudioTarget;
+  }
+
+  setStudioTargetFilter(target: StudioHotspotId | null): void {
+    if (this.activeStudioTarget === target) return;
+    this.activeStudioTarget = target;
+    if (target) {
+      this.activeCategory = "all";
+    }
+    this.applyFilters();
+    this.opts.onStudioFilterChange?.(this.activeStudioTarget);
+  }
+
+  toggleStudioTargetFilter(target: StudioHotspotId): StudioHotspotId | null {
+    const next = this.activeStudioTarget === target ? null : target;
+    this.setStudioTargetFilter(next);
+    return next;
   }
 
   setSelectedProject(projectId: string, scrollIntoView = false): void {
@@ -193,6 +232,7 @@ export class ProjectIndex {
     for (const project of PROJECTS) {
       const card = this.cardMap.get(project.id)!;
       const catMatch = this.activeCategory === "all" || project.categories.includes(this.activeCategory);
+      const targetMatch = !this.activeStudioTarget || project.studioTarget === this.activeStudioTarget;
       const translatedTitle = this.i18n.t(project.title).toLowerCase();
       const translatedStack = this.i18n.t(project.stack).toLowerCase();
       const qMatch =
@@ -203,16 +243,32 @@ export class ProjectIndex {
         translatedStack.includes(this.searchQuery) ||
         project.id.includes(this.searchQuery);
 
-      const visible = catMatch && qMatch;
+      const visible = catMatch && targetMatch && qMatch;
       card.hidden = !visible;
       if (visible) visibleCount++;
+    }
+
+    if (this.activeStudioTarget) {
+      const objLabel = this.i18n.msg(`studio.object.${this.activeStudioTarget}` as const);
+      this.studioFilterTextEl.textContent = this.i18n.msg("studio.hotspot.projects", {
+        object: objLabel,
+        count: visibleCount,
+      });
+      this.studioFilterBarEl.hidden = false;
+    } else {
+      this.studioFilterBarEl.hidden = true;
     }
 
     this.emptyEl.hidden = visibleCount > 0;
     const totalEl = this.el.querySelector("[data-index-total]");
     if (totalEl) totalEl.textContent = String(visibleCount).padStart(2, "0");
 
-    const msg = this.i18n.t("正在展示 {count} 个项目", { count: visibleCount });
+    const msg = this.activeStudioTarget
+      ? this.i18n.msg("studio.hotspot.projects", {
+          object: this.i18n.msg(`studio.object.${this.activeStudioTarget}` as const),
+          count: visibleCount,
+        })
+      : this.i18n.t("正在展示 {count} 个项目", { count: visibleCount });
     this.statusEl.textContent = msg;
     this.opts.onCountChange(visibleCount);
   }
@@ -257,6 +313,7 @@ export class ProjectIndex {
     this.el.querySelector("[data-project-scroll]")?.setAttribute("aria-label", this.i18n.t("项目卡片"));
     this.emptyTextEl.textContent = this.i18n.msg("filter.empty");
     this.clearFilterBtn.textContent = this.i18n.msg("filter.clear");
+    this.studioFilterClearBtn.textContent = this.i18n.msg("studio.hotspot.clear");
 
     for (const cat of CATEGORIES) {
       this.filterButtons.get(cat.id)!.textContent = this.i18n.t(cat.label);
