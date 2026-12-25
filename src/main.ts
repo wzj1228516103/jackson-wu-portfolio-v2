@@ -18,6 +18,7 @@ async function bootstrap(): Promise<void> {
   await i18n.init();
 
   let currentScene: SceneId = "studio";
+  let previousNonPetScene: SceneId = "studio";
   let activeProject: ProjectItem = PROJECTS[0];
   let sceneTriggerEl: HTMLElement | null = null;
 
@@ -46,15 +47,21 @@ async function bootstrap(): Promise<void> {
     if (next !== currentScene && next !== "studio" && trigger) {
       sceneTriggerEl = trigger;
     }
+    if (next === "pet" && currentScene !== "pet") {
+      previousNonPetScene = currentScene;
+    }
     currentScene = next;
     applySceneAttributes(next);
     header.setScene(next);
     switcher.setScene(next);
     void stage.setScene(next);
 
-    // On Scene C (pet), smoothly expand assistant chat; on A/B keep assistant docked without losing draft
+    // R2: In Scene C (pet), right column switches to full-height ChatPanel;
+    // switching back to A/B restores ProfilePanel (scrollTop & active tab) while keeping chat log & draft!
     if (next === "pet") {
       assistant.setExpanded(true);
+    } else {
+      assistant.setExpanded(false);
     }
   }
 
@@ -84,6 +91,13 @@ async function bootstrap(): Promise<void> {
     i18n,
     onMoodChange: (mood, level = 0) => {
       stage.setPetMood(mood, level);
+    },
+    onExpandedChange: (expanded) => {
+      profilePanel.setVisible(!expanded);
+      rightCol.classList.toggle("is-chat-open", expanded);
+    },
+    onBackToStudio: () => {
+      switchScene(previousNonPetScene === "pet" ? "studio" : previousNonPetScene, null);
     },
   });
 
@@ -132,6 +146,9 @@ async function bootstrap(): Promise<void> {
       activeProject = project;
       stage.setStudioHighlight(project.studioTarget);
       stage.setCoreLayer(project.coreLayer);
+      if (assistant.isExpanded) {
+        assistant.setExpanded(false);
+      }
       profilePanel.scrollToAnchor(`#${project.id}`);
     },
     onHoverProject: (project) => {
@@ -222,10 +239,15 @@ async function bootstrap(): Promise<void> {
     syncFabLocale();
   });
 
-  // Keyboard Escape: return from B/C closeup back to Studio panorama & restore trigger focus
+  // Keyboard Escape: close ChatPanel or return from B/C closeup back to Studio panorama & restore trigger focus
   document.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape") return;
     if (document.querySelector("dialog[open]")) return;
+    if (assistant.isExpanded && currentScene !== "pet") {
+      ev.preventDefault();
+      assistant.setExpanded(false);
+      return;
+    }
     if (currentScene !== "studio") {
       ev.preventDefault();
       const backFocus = sceneTriggerEl;

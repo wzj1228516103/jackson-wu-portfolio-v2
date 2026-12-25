@@ -177,7 +177,7 @@ export class ProjectIndex {
       const link = card.querySelector("[data-card-select]");
       if (active) link?.setAttribute("aria-current", "true");
       else link?.removeAttribute("aria-current");
-      if (active && scrollIntoView && !card.hidden) {
+      if (active && scrollIntoView && !card.hidden && window.matchMedia("(min-width: 1050px)").matches) {
         card.scrollIntoView({ block: "nearest", behavior: "smooth" });
       }
     }

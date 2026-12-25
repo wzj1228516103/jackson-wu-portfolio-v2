@@ -66,6 +66,7 @@ export class SceneStage {
   private deckCore!: HTMLElement;
   private deckCoreTitle!: HTMLElement;
   private deckCoreStack!: HTMLElement;
+  private deckCoreSliderRow!: HTMLElement;
   private coreSlider!: HTMLInputElement;
   private coreAssembleLabel!: HTMLElement;
   private coreExplodeLabel!: HTMLElement;
@@ -221,7 +222,7 @@ export class SceneStage {
             <strong data-core-layer-title></strong>
             <small data-core-layer-stack></small>
           </div>
-          <div class="deck-core-slider-row">
+          <div class="deck-core-slider-row" data-core-slider-row>
             <span class="core-slider-edge" data-core-assemble></span>
             <input type="range" class="core-explode-slider" data-core-slider min="0" max="100" step="1" value="65" />
             <span class="core-slider-edge" data-core-explode-label></span>
@@ -273,6 +274,7 @@ export class SceneStage {
     this.deckCore = this.el.querySelector("[data-deck-core]")!;
     this.deckCoreTitle = this.el.querySelector("[data-core-layer-title]")!;
     this.deckCoreStack = this.el.querySelector("[data-core-layer-stack]")!;
+    this.deckCoreSliderRow = this.el.querySelector("[data-core-slider-row]")!;
     this.coreSlider = this.el.querySelector("[data-core-slider]")!;
     this.coreAssembleLabel = this.el.querySelector("[data-core-assemble]")!;
     this.coreExplodeLabel = this.el.querySelector("[data-core-explode-label]")!;
@@ -480,6 +482,7 @@ export class SceneStage {
 
     this.staticBadgeEl.hidden = !useStatic || this.webglFailed;
     this.staticBadgeEl.textContent = this.i18n.msg("scene.staticMode");
+    this.deckCoreSliderRow.hidden = useStatic;
     this.updatePosterSource();
 
     if (useStatic) {

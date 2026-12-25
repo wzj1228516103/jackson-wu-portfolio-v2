@@ -6,6 +6,13 @@ import type { PetMood } from "../types";
 export interface AssistantOptions {
   i18n: I18nService;
   onMoodChange: (mood: PetMood, audioLevel?: number) => void;
+  onExpandedChange: (expanded: boolean) => void;
+  onBackToStudio: () => void;
+}
+
+interface ChatEntry {
+  role: "user" | "assistant";
+  content: string;
 }
 
 export class Assistant {
@@ -14,13 +21,18 @@ export class Assistant {
   private client = new PortfolioChatClient();
   private voice = new VoiceInputService();
 
-  private toggleBtn!: HTMLButtonElement;
-  private panelBody!: HTMLElement;
-  private answerBox!: HTMLElement;
-  private answerContent!: HTMLElement;
+  private compactBar!: HTMLElement;
+  private compactTitleEl!: HTMLElement;
+  private compactOpenBtn!: HTMLButtonElement;
+
+  private fullPanel!: HTMLElement;
+  private fullTitleEl!: HTMLElement;
+  private closeBtn!: HTMLButtonElement;
+  private chatLogEl!: HTMLElement;
   private followUpsEl!: HTMLElement;
   private statusEl!: HTMLElement;
   private countdownEl!: HTMLElement;
+  private voiceFallbackEl!: HTMLElement;
   private voiceHintEl!: HTMLElement;
   private typeInsteadBtn!: HTMLButtonElement;
   private challengeEl!: HTMLElement;
@@ -31,15 +43,16 @@ export class Assistant {
   private stopBtn!: HTMLButtonElement;
   private retryBtn!: HTMLButtonElement;
   private clearBtn!: HTMLButtonElement;
-  private titleEl!: HTMLElement;
+  private backLinkBtn!: HTMLButtonElement;
 
   private expanded = false;
   private activeController: AbortController | null = null;
+  private messages: ChatEntry[] = [];
+  private streamingBubble: HTMLElement | null = null;
   private lastQuestion = "";
   private retryQuestion: string | null = null;
   private retryAt = 0;
   private countdownTimer: number | undefined;
-  private lastAnswerSource = "";
   private lastStatusKey = "";
   private lastVoiceError: VoiceErrorKind | null = null;
 
@@ -58,21 +71,35 @@ export class Assistant {
     this.syncLocale();
   }
 
+  get isExpanded(): boolean {
+    return this.expanded;
+  }
+
   private renderShell(): void {
     this.el.innerHTML = `
-      <div class="assistant-header">
+      <!-- Collapsed compact bar (visible in A/B when ChatPanel is closed) -->
+      <div class="assistant-compact-bar" data-asst-compact>
         <div class="assistant-title-wrap">
           <span class="assistant-pulse-dot" aria-hidden="true"></span>
-          <h2 id="assistant-heading" class="assistant-title" data-asst-title></h2>
+          <span class="assistant-compact-title" data-asst-compact-title></span>
         </div>
         <button type="button" class="assistant-toggle-btn" data-asst-toggle aria-expanded="false"></button>
       </div>
 
-      <div class="assistant-body" data-asst-body hidden>
-        <div class="assistant-answer-box" data-asst-answer-box hidden tabindex="0" role="region">
-          <div class="assistant-answer-content" data-asst-answer-content></div>
-          <div class="assistant-follow-ups" data-asst-follow-ups hidden></div>
-        </div>
+      <!-- Full-height ChatPanel (occupies right column in Scene C or when opened) -->
+      <div class="assistant-full-panel" data-asst-full hidden>
+        <header class="assistant-full-head">
+          <div class="assistant-title-wrap">
+            <span class="assistant-pulse-dot" aria-hidden="true"></span>
+            <h2 id="assistant-heading" class="assistant-full-title" data-asst-full-title></h2>
+          </div>
+          <button type="button" class="assistant-close-btn" data-asst-close>×</button>
+        </header>
+
+        <div class="assistant-chat-log" data-asst-log role="log" aria-live="polite" tabindex="0"></div>
+
+        <div class="assistant-quick-prompts" data-asst-quick></div>
+        <div class="assistant-follow-ups" data-asst-follow-ups hidden></div>
 
         <div class="assistant-feedback">
           <div id="portfolio-v2-turnstile" class="assistant-challenge" data-asst-challenge hidden></div>
@@ -101,18 +128,24 @@ export class Assistant {
           <button type="submit" class="asst-icon-btn asst-send" data-asst-send disabled>↑</button>
         </form>
 
-        <div class="assistant-quick-prompts" data-asst-quick></div>
+        <footer class="assistant-full-foot">
+          <button type="button" class="assistant-back-link" data-asst-back></button>
+        </footer>
       </div>
     `;
 
-    this.titleEl = this.el.querySelector("[data-asst-title]")!;
-    this.toggleBtn = this.el.querySelector("[data-asst-toggle]")!;
-    this.panelBody = this.el.querySelector("[data-asst-body]")!;
-    this.answerBox = this.el.querySelector("[data-asst-answer-box]")!;
-    this.answerContent = this.el.querySelector("[data-asst-answer-content]")!;
+    this.compactBar = this.el.querySelector("[data-asst-compact]")!;
+    this.compactTitleEl = this.el.querySelector("[data-asst-compact-title]")!;
+    this.compactOpenBtn = this.el.querySelector("[data-asst-toggle]")!;
+
+    this.fullPanel = this.el.querySelector("[data-asst-full]")!;
+    this.fullTitleEl = this.el.querySelector("[data-asst-full-title]")!;
+    this.closeBtn = this.el.querySelector("[data-asst-close]")!;
+    this.chatLogEl = this.el.querySelector("[data-asst-log]")!;
     this.followUpsEl = this.el.querySelector("[data-asst-follow-ups]")!;
     this.statusEl = this.el.querySelector("[data-asst-status]")!;
     this.countdownEl = this.el.querySelector("[data-asst-countdown]")!;
+    this.voiceFallbackEl = this.el.querySelector("[data-asst-voice-fallback]")!;
     this.voiceHintEl = this.el.querySelector("[data-asst-voice-hint]")!;
     this.typeInsteadBtn = this.el.querySelector("[data-type-instead]")!;
     this.challengeEl = this.el.querySelector("[data-asst-challenge]")!;
@@ -123,15 +156,19 @@ export class Assistant {
     this.stopBtn = this.el.querySelector("[data-asst-stop]")!;
     this.retryBtn = this.el.querySelector("[data-asst-retry]")!;
     this.clearBtn = this.el.querySelector("[data-asst-clear]")!;
+    this.backLinkBtn = this.el.querySelector("[data-asst-back]")!;
   }
 
   private bindEvents(): void {
-    this.toggleBtn.addEventListener("click", () => this.setExpanded(!this.expanded));
+    this.compactOpenBtn.addEventListener("click", () => this.setExpanded(true, true));
+    this.closeBtn.addEventListener("click", () => this.setExpanded(false));
+    this.backLinkBtn.addEventListener("click", () => {
+      this.setExpanded(false);
+      this.opts.onBackToStudio();
+    });
 
     this.inputEl.addEventListener("input", () => {
-      if (this.lastVoiceError) {
-        this.clearVoiceHint();
-      }
+      if (this.lastVoiceError) this.clearVoiceHint();
       this.syncButtons();
     });
 
@@ -152,8 +189,7 @@ export class Assistant {
       void this.submitQuestion(this.retryQuestion);
     });
 
-    this.clearBtn.addEventListener("click", () => this.clearAnswer());
-
+    this.clearBtn.addEventListener("click", () => this.clearConversation());
     this.micBtn.addEventListener("click", () => this.toggleVoiceInput());
 
     this.typeInsteadBtn.addEventListener("click", () => {
@@ -163,11 +199,15 @@ export class Assistant {
   }
 
   setExpanded(open: boolean, focusInput = false): void {
+    const changed = this.expanded !== open;
     this.expanded = open;
-    this.panelBody.hidden = !open;
+    this.compactBar.hidden = open;
+    this.fullPanel.hidden = !open;
     this.el.classList.toggle("is-expanded", open);
-    this.toggleBtn.setAttribute("aria-expanded", String(open));
-    this.toggleBtn.textContent = this.i18n.msg(open ? "assistant.collapse" : "assistant.open");
+    this.compactOpenBtn.setAttribute("aria-expanded", String(open));
+    if (changed) {
+      this.opts.onExpandedChange(open);
+    }
     if (open && focusInput) {
       this.inputEl.focus({ preventScroll: true });
     }
@@ -207,9 +247,7 @@ export class Assistant {
       },
       onStop: () => {
         this.syncVoiceUi(false);
-        if (!this.activeController) {
-          this.opts.onMoodChange("idle", 0);
-        }
+        if (!this.activeController) this.opts.onMoodChange("idle", 0);
       },
       onError: (kind) => {
         this.lastVoiceError = kind;
@@ -223,14 +261,10 @@ export class Assistant {
   private syncVoiceUi(listening: boolean): void {
     this.micBtn.classList.toggle("is-listening", listening);
     this.micBtn.setAttribute("aria-pressed", String(listening));
-    this.micBtn.setAttribute(
-      "aria-label",
-      this.i18n.msg(listening ? "pet.micStop" : "pet.micStart")
-    );
+    this.micBtn.setAttribute("aria-label", this.i18n.msg(listening ? "pet.micStop" : "pet.micStart"));
   }
 
   private showVoiceHint(kind: VoiceErrorKind): void {
-    const wrap = this.el.querySelector<HTMLElement>("[data-asst-voice-fallback]")!;
     const msgKey =
       kind === "unsupported"
         ? "pet.voiceUnsupported"
@@ -240,13 +274,12 @@ export class Assistant {
             ? "pet.voiceNoDevice"
             : "pet.voiceError";
     this.voiceHintEl.textContent = this.i18n.msg(msgKey);
-    wrap.hidden = false;
+    this.voiceFallbackEl.hidden = false;
   }
 
   private clearVoiceHint(): void {
     this.lastVoiceError = null;
-    const wrap = this.el.querySelector<HTMLElement>("[data-asst-voice-fallback]")!;
-    wrap.hidden = true;
+    this.voiceFallbackEl.hidden = true;
     this.voiceHintEl.textContent = "";
   }
 
@@ -279,7 +312,27 @@ export class Assistant {
     this.stopBtn.hidden = !busy;
     this.retryBtn.hidden = busy || !this.retryQuestion || hasDraft;
     this.retryBtn.disabled = cooling;
-    this.clearBtn.hidden = !this.lastAnswerSource && !this.lastStatusKey;
+    this.clearBtn.hidden = this.messages.length === 0 && !this.lastStatusKey;
+  }
+
+  private renderChatLog(): void {
+    this.chatLogEl.replaceChildren();
+
+    // Welcome bubble
+    const welcome = document.createElement("div");
+    welcome.className = "chat-msg chat-msg-bot";
+    welcome.textContent = this.i18n.msg("assistant.prompt");
+    this.chatLogEl.appendChild(welcome);
+
+    for (const msg of this.messages) {
+      const bubble = document.createElement("div");
+      bubble.className = msg.role === "user" ? "chat-msg chat-msg-user" : "chat-msg chat-msg-bot";
+      if (msg.role === "user") bubble.textContent = msg.content;
+      else bubble.replaceChildren(renderSafeMarkdown(msg.content, this.i18n.locale));
+      this.chatLogEl.appendChild(bubble);
+    }
+
+    this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
   }
 
   private async submitQuestion(question: string): Promise<void> {
@@ -292,13 +345,20 @@ export class Assistant {
     this.activeController = controller;
     this.lastQuestion = question;
     this.retryQuestion = null;
-    this.lastAnswerSource = "";
     this.lastStatusKey = "assistant.waiting";
     this.statusEl.textContent = this.i18n.msg("assistant.waiting");
-    this.answerBox.hidden = true;
-    this.answerContent.replaceChildren();
     this.followUpsEl.hidden = true;
     this.opts.onMoodChange("thinking", 0.15);
+
+    this.messages.push({ role: "user", content: question });
+    this.renderChatLog();
+
+    const botBubble = document.createElement("div");
+    botBubble.className = "chat-msg chat-msg-bot is-streaming";
+    botBubble.textContent = this.i18n.msg("assistant.waiting");
+    this.chatLogEl.appendChild(botBubble);
+    this.streamingBubble = botBubble;
+    this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
     this.syncButtons();
 
     const result = await this.client.ask(
@@ -312,10 +372,9 @@ export class Assistant {
           this.statusEl.textContent = this.i18n.msg(key as "assistant.waiting");
         },
         onDelta: (text) => {
-          this.lastAnswerSource = text;
-          this.answerBox.hidden = false;
-          this.answerContent.replaceChildren(renderSafeMarkdown(text, this.i18n.locale));
-          this.answerBox.scrollTop = this.answerBox.scrollHeight;
+          botBubble.classList.remove("is-streaming");
+          botBubble.replaceChildren(renderSafeMarkdown(text, this.i18n.locale));
+          this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
           this.opts.onMoodChange("speaking", 0.65);
         },
         onRateLimitUntil: (ts) => this.pauseUntil(ts),
@@ -323,11 +382,16 @@ export class Assistant {
     );
 
     this.activeController = null;
+    this.streamingBubble = null;
 
     if (result.aborted) {
       this.retryQuestion = question;
       this.lastStatusKey = "assistant.stopped";
       this.statusEl.textContent = this.i18n.msg("assistant.stopped");
+      if (result.text.trim()) {
+        this.messages.push({ role: "assistant", content: result.text });
+      }
+      this.renderChatLog();
       this.opts.onMoodChange("idle", 0);
     } else if (result.errorKey) {
       // HARDENING: Never hide AI entrance on 429/404/503/network errors; show retryable state!
@@ -335,17 +399,15 @@ export class Assistant {
       this.lastStatusKey = result.errorKey;
       this.statusEl.textContent = this.i18n.msg(result.errorKey as "assistant.unavailable");
       if (result.text.trim()) {
-        this.lastAnswerSource = result.text;
-        this.answerBox.hidden = false;
-        this.answerContent.replaceChildren(renderSafeMarkdown(result.text, this.i18n.locale));
+        this.messages.push({ role: "assistant", content: result.text });
       }
+      this.renderChatLog();
       this.opts.onMoodChange("error", 0);
     } else {
       this.lastStatusKey = "";
       this.statusEl.textContent = "";
-      this.lastAnswerSource = result.text;
-      this.answerBox.hidden = false;
-      this.answerContent.replaceChildren(renderSafeMarkdown(result.text, this.i18n.locale));
+      this.messages.push({ role: "assistant", content: result.text });
+      this.renderChatLog();
       this.renderFollowUps(question);
       this.opts.onMoodChange("idle", 0);
     }
@@ -384,7 +446,7 @@ export class Assistant {
   private renderQuickPrompts(): void {
     const wrap = this.el.querySelector<HTMLElement>("[data-asst-quick]")!;
     wrap.replaceChildren();
-    for (const q of this.i18n.followUps().slice(0, 2)) {
+    for (const q of this.i18n.followUps().slice(0, 3)) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "quick-prompt-chip";
@@ -398,26 +460,28 @@ export class Assistant {
     }
   }
 
-  clearAnswer(): void {
+  clearConversation(): void {
     this.activeController?.abort();
     this.activeController = null;
     this.retryQuestion = null;
-    this.lastAnswerSource = "";
+    this.messages = [];
     this.lastStatusKey = "";
     this.statusEl.textContent = "";
-    this.answerContent.replaceChildren();
-    this.answerBox.hidden = true;
     this.followUpsEl.hidden = true;
+    this.renderChatLog();
     this.opts.onMoodChange("idle", 0);
     this.syncButtons();
   }
 
   syncLocale(): void {
-    this.titleEl.textContent = this.i18n.msg("assistant.online");
-    this.toggleBtn.textContent = this.i18n.msg(this.expanded ? "assistant.collapse" : "assistant.open");
+    this.compactTitleEl.textContent = this.i18n.msg("assistant.online");
+    this.compactOpenBtn.textContent = this.i18n.msg("assistant.open");
+    this.fullTitleEl.textContent = this.i18n.msg("assistant.title");
+    this.closeBtn.setAttribute("aria-label", this.i18n.msg("assistant.collapse"));
+    this.backLinkBtn.textContent = `← ${this.i18n.msg("scene.back")}`;
     this.inputEl.placeholder = this.i18n.msg("assistant.prompt");
     this.el.querySelector("[data-asst-input-label]")!.textContent = this.i18n.msg("assistant.prompt");
-    this.answerBox.setAttribute("aria-label", this.i18n.msg("assistant.answer"));
+    this.chatLogEl.setAttribute("aria-label", this.i18n.msg("assistant.answer"));
     this.sendBtn.setAttribute("aria-label", this.i18n.msg("assistant.send"));
     this.stopBtn.setAttribute("aria-label", this.i18n.msg("assistant.stop"));
     this.retryBtn.setAttribute("aria-label", this.i18n.msg("assistant.retry"));
@@ -429,6 +493,9 @@ export class Assistant {
     }
     if (this.lastVoiceError) {
       this.showVoiceHint(this.lastVoiceError);
+    }
+    if (!this.streamingBubble) {
+      this.renderChatLog();
     }
     this.renderQuickPrompts();
     if (this.lastQuestion && !this.followUpsEl.hidden) {

@@ -90,8 +90,20 @@ export class ProfilePanel {
     document.body.appendChild(this.essayDialog);
   }
 
+  private savedScrollTop = 0;
+
   get scrollTop(): number {
     return this.scrollEl.scrollTop;
+  }
+
+  setVisible(visible: boolean): void {
+    if (!visible) {
+      this.savedScrollTop = this.scrollEl.scrollTop;
+      this.el.hidden = true;
+    } else {
+      this.el.hidden = false;
+      this.scrollEl.scrollTop = this.savedScrollTop;
+    }
   }
 
   scrollToAnchor(id: string): void {

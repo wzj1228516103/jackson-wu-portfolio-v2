@@ -567,6 +567,7 @@ button, input, select {
   background: var(--bg);
   overflow: hidden;
   isolation: isolate;
+  transform: translateZ(0);
 }
 
 .stage-canvas-host,
@@ -978,14 +979,17 @@ button, input, select {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
   isolation: isolate;
   transform: translateZ(0);
+  background: var(--bg);
 }
 
 .profile-panel {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
@@ -999,6 +1003,7 @@ button, input, select {
   border-bottom: 1px solid var(--edge);
   overflow-x: auto;
   scrollbar-width: none;
+  flex-shrink: 0;
 }
 
 .profile-nav a {
@@ -1023,10 +1028,30 @@ button, input, select {
 .profile-scroll {
   flex: 1;
   min-height: 0;
+  min-width: 0;
+  width: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 18px 10px 24px 0;
+  padding: 18px 10px 28px 0;
   scrollbar-width: thin;
+  background: var(--bg);
+  position: relative;
+  z-index: 1;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+.profile-scroll > section,
+.profile-scroll > footer,
+.panel-section,
+.project-detail,
+.resume-entry {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   background: var(--bg);
 }
 
@@ -1366,9 +1391,10 @@ button, input, select {
 }
 
 /* ==========================================================================
-   Assistant Dock (Always-Available Real AI + Voice Input)
+   Assistant / ChatPanel (R2: Compact bar in A/B -> Full-height ChatPanel in C/open)
    ========================================================================== */
 .assistant-dock {
+  flex-shrink: 0;
   border-top: 1px solid var(--edge);
   background: var(--layer);
   border-radius: var(--r) var(--r) 0 0;
@@ -1378,7 +1404,17 @@ button, input, select {
   gap: 8px;
 }
 
-.assistant-header {
+.assistant-dock.is-expanded {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  border-top: 0;
+  border-radius: 0;
+  background: var(--bg);
+  padding: 0;
+}
+
+.assistant-compact-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1389,6 +1425,7 @@ button, input, select {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .assistant-pulse-dot {
@@ -1397,51 +1434,124 @@ button, input, select {
   border-radius: 50%;
   background: var(--acc);
   box-shadow: 0 0 10px var(--acc);
+  flex-shrink: 0;
 }
 
-.assistant-title {
-  margin: 0;
+.assistant-compact-title {
   font-size: 14px;
   font-weight: 700;
+  color: var(--ink);
 }
 
 .assistant-toggle-btn {
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 14px;
   border-radius: 10px;
-  border: 1px solid var(--edge);
-  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--acc) 36%, var(--edge));
+  background: color-mix(in srgb, var(--acc) 10%, transparent);
   color: var(--acc);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
+}
+.assistant-toggle-btn:hover {
+  background: var(--acc);
+  color: var(--on);
 }
 
-.assistant-body {
+.assistant-full-panel {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 
-.assistant-answer-box {
-  max-height: 220px;
-  overflow-y: auto;
-  padding: 12px;
-  border-radius: var(--r);
-  border: 1px solid var(--edge);
-  background: var(--bg);
-  font-size: 13.5px;
-  line-height: 1.65;
+.assistant-full-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 45px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--edge);
+  flex-shrink: 0;
 }
-.assistant-answer-content p { margin: 0 0 8px; }
-.assistant-answer-content p:last-child { margin-bottom: 0; }
-.assistant-answer-content a { color: var(--acc); }
+
+.assistant-full-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 680;
+  color: var(--ink);
+}
+
+.assistant-close-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--edge);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--mid);
+  font-size: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.assistant-close-btn:hover {
+  border-color: var(--acc);
+  color: var(--acc);
+}
+
+.assistant-chat-log {
+  flex: 1;
+  min-height: 140px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 6px 4px 0;
+  scrollbar-width: thin;
+}
+
+.chat-msg {
+  max-width: 92%;
+  padding: 12px 15px;
+  font-size: 14.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.chat-msg-bot {
+  align-self: flex-start;
+  background: var(--layer);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 4px 15px 15px 15px;
+  color: #e4ecf4;
+}
+
+.chat-msg-user {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--acc) 16%, var(--layer));
+  border: 1px solid color-mix(in srgb, var(--acc) 36%, transparent);
+  border-radius: 15px 4px 15px 15px;
+  color: var(--ink);
+}
+
+.chat-msg p { margin: 0 0 8px; }
+.chat-msg p:last-child { margin-bottom: 0; }
+.chat-msg a { color: var(--acc); }
 
 .assistant-follow-ups,
 .assistant-quick-prompts {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .follow-ups-label {
@@ -1453,10 +1563,10 @@ button, input, select {
 .follow-up-chip,
 .quick-prompt-chip {
   min-height: 36px;
-  padding: 4px 10px;
+  padding: 4px 12px;
   border-radius: 999px;
   border: 1px solid var(--edge);
-  background: rgba(5, 11, 21, 0.7);
+  background: rgba(16, 27, 42, 0.72);
   color: var(--mid);
   font-size: 12px;
   cursor: pointer;
@@ -1466,6 +1576,13 @@ button, input, select {
 .quick-prompt-chip:hover {
   border-color: var(--acc);
   color: var(--ink);
+}
+
+.assistant-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .assistant-status,
@@ -1504,18 +1621,26 @@ button, input, select {
   display: flex;
   align-items: center;
   gap: 6px;
+  padding: 6px;
+  border-radius: 13px;
+  background: var(--layer);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  flex-shrink: 0;
+}
+.assistant-form:focus-within {
+  border-color: var(--acc);
 }
 
 .asst-input {
   flex: 1;
   min-width: 0;
   min-height: 44px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--edge);
-  background: var(--bg);
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 14.5px;
+  outline: none;
 }
 
 .asst-icon-btn {
@@ -1540,6 +1665,26 @@ button, input, select {
   background: var(--acc);
   color: var(--on);
   border-color: var(--acc);
+}
+
+.assistant-full-foot {
+  padding-top: 6px;
+  border-top: 1px solid var(--edge);
+  flex-shrink: 0;
+}
+
+.assistant-back-link {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--mid);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.assistant-back-link:hover {
+  color: var(--acc);
 }
 
 /* ==========================================================================
@@ -1797,7 +1942,7 @@ button, input, select {
     padding-right: 0;
   }
 
-  .assistant-dock {
+  .assistant-dock:not(.is-expanded) {
     position: fixed;
     left: 0;
     right: 0;
@@ -1806,8 +1951,18 @@ button, input, select {
     border-radius: 14px 14px 0 0;
     border-top: 1px solid color-mix(in srgb, var(--acc) 40%, var(--edge));
     box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
-    max-height: 76dvh;
-    overflow-y: auto;
+  }
+
+  .assistant-dock.is-expanded {
+    position: static;
+    height: auto;
+    padding: 8px 0 12px;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .assistant-chat-log {
+    max-height: 240px;
   }
 }
 
