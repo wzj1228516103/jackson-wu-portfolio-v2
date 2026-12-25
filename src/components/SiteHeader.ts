@@ -23,6 +23,7 @@ export class SiteHeader {
   private actionsDrawerEl!: HTMLElement;
   private brandBtnEl!: HTMLButtonElement;
   private motionPaused = false;
+  private systemReduced = false;
   private projectCount = 12;
   private mobileMenuOpen = false;
 
@@ -135,11 +136,15 @@ export class SiteHeader {
     this.countBadgeEl.setAttribute("aria-label", this.i18n.t("正在展示 {count} 个项目", { count }));
   }
 
-  setMotionPaused(paused: boolean): void {
+  setMotionPaused(paused: boolean, systemReduced = this.systemReduced): void {
     this.motionPaused = paused;
+    this.systemReduced = systemReduced;
     this.motionBtnEl.dataset.motionPaused = String(paused);
+    this.motionBtnEl.dataset.systemReduced = String(systemReduced);
     this.motionBtnEl.setAttribute("aria-pressed", String(paused));
-    const label = this.i18n.msg(paused ? "scene.resume" : "scene.pause");
+    const label = systemReduced
+      ? this.i18n.msg("scene.systemReduced")
+      : this.i18n.msg(paused ? "scene.resume" : "scene.pause");
     this.motionBtnEl.setAttribute("aria-label", label);
     this.motionBtnEl.title = label;
     this.motionTextEl.textContent = label;
@@ -157,7 +162,7 @@ export class SiteHeader {
     this.localeSelectEl.setAttribute("aria-label", this.i18n.t("选择语言"));
     this.localeSelectEl.value = this.i18n.locale;
     this.setProjectCount(this.projectCount);
-    this.setMotionPaused(this.motionPaused);
+    this.setMotionPaused(this.motionPaused, this.systemReduced);
     this.mobileMenuBtnEl.setAttribute(
       "aria-label",
       this.i18n.msg(this.mobileMenuOpen ? "nav.closeMenu" : "nav.openMenu")

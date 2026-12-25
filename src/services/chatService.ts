@@ -8,10 +8,14 @@ export interface ChatTurnCallbacks {
   onRateLimitUntil?: (timestampMs: number) => void;
 }
 
+export type ChatErrorKind = "recoverable" | "network" | "auth";
+export type HealthProbeStatus = "ok" | "unreachable" | "auth_error";
+
 export interface ChatTurnResult {
   text: string;
   aborted?: boolean;
   errorKey?: string;
+  errorKind?: ChatErrorKind;
 }
 
 interface TurnstileApi {
@@ -31,11 +35,18 @@ const TURNSTILE_SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api
 const RETRYABLE_CHALLENGE_ERRORS = new Set(["110600", "200500"]);
 const RATE_WINDOW_MS = 60_000;
 const VERIFICATION_RETRY_DELAY_MS = 4_000;
+const SESSION_BUSY_RETRY_DELAY_MS = 3_000;
+const HEALTH_TIMEOUT_MS = 4_000;
+const ACCESS_CONNECT_TIMEOUT_MS = 12_000;
+const STREAM_CONNECT_TIMEOUT_MS = 15_000;
 
 let scriptAttempt = 0;
 let turnstileLoadPromise: Promise<TurnstileApi> | undefined;
 
 function loadTurnstileScript(): Promise<TurnstileApi> {
+  if (typeof window.turnstile?.render === "function") {
+    return Promise.resolve(window.turnstile);
+  }
   return new Promise((resolve, reject) => {
     const callbackName = `portfolioV2TurnstileReady${++scriptAttempt}`;
     const script = document.createElement("script");
@@ -178,8 +189,40 @@ function retryDelayFromHeader(response: Response, fallbackMs: number): number {
   return Number.isSafeInteger(sec) && sec > 0 && sec <= RATE_WINDOW_MS / 1000 ? sec * 1000 : fallbackMs;
 }
 
+/**
+ * 仅用于建连阶段的独立超时封装：响应头到达后立即清除计时器，
+ * 绝不截断后续长时间的 SSE 流式读取。
+ */
+async function fetchWithConnectTimeout(
+  url: string,
+  init: Omit<RequestInit, "signal">,
+  outerSignal: AbortSignal | undefined,
+  timeoutMs: number
+): Promise<Response> {
+  const connectController = new AbortController();
+  const onOuterAbort = () => connectController.abort(outerSignal?.reason);
+
+  if (outerSignal?.aborted) {
+    connectController.abort(outerSignal.reason);
+  } else {
+    outerSignal?.addEventListener("abort", onOuterAbort, { once: true });
+  }
+
+  const connectTimer = window.setTimeout(() => {
+    connectController.abort(new Error(`Connect timeout after ${timeoutMs}ms`));
+  }, timeoutMs);
+
+  try {
+    return await fetch(url, { ...init, signal: connectController.signal });
+  } finally {
+    clearTimeout(connectTimer);
+    outerSignal?.removeEventListener("abort", onOuterAbort);
+  }
+}
+
 async function readSseStream(
   response: Response,
+  signal: AbortSignal,
   onEvent: (event: { type?: string; text?: string; code?: string; sessionId?: string }) => void
 ): Promise<{ text?: string; sessionId?: string }> {
   if (!response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
@@ -188,9 +231,19 @@ async function readSseStream(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  const onAbort = () => {
+    void reader.cancel().catch(() => {});
+  };
+  if (signal.aborted) {
+    onAbort();
+  } else {
+    signal.addEventListener("abort", onAbort, { once: true });
+  }
   try {
     while (true) {
+      if (signal.aborted) return {};
       const { value, done } = await reader.read();
+      if (signal.aborted) return {};
       buffer += decoder.decode(value, { stream: !done });
       let boundary: RegExpExecArray | null;
       while ((boundary = /\r?\n\r?\n/.exec(buffer))) {
@@ -209,13 +262,14 @@ async function readSseStream(
       if (done || buffer.length > 64_000) throw new Error("Incomplete SSE stream");
     }
   } finally {
+    signal.removeEventListener("abort", onAbort);
     await reader.cancel().catch(() => {});
   }
 }
 
 /**
  * 复用现网 https://api.jacksonwu.site/portfolio-agent/* 的流式问答客户端。
- * 严格容错：HTTP 429/404/503 或网络异常绝不隐藏入口，而是返回可重试的清晰错误码。
+ * 严格容错：HTTP 429/404/503/409 或单次异常绝不隐藏入口；仅探活失败、连续断连或 401/403 由调用层优雅收起表单。
  */
 export class PortfolioChatClient {
   private accessToken?: string;
@@ -230,6 +284,35 @@ export class PortfolioChatClient {
     this.sessionId = undefined;
   }
 
+  async probeHealth(signal?: AbortSignal): Promise<HealthProbeStatus> {
+    if (!SITE_CONFIG.healthEndpoint) return "unreachable";
+    try {
+      const response = await fetchWithConnectTimeout(
+        SITE_CONFIG.healthEndpoint,
+        {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          credentials: "omit",
+          redirect: "error",
+          referrerPolicy: "no-referrer",
+          cache: "no-store",
+        },
+        signal,
+        HEALTH_TIMEOUT_MS
+      );
+      if (response.status === 401 || response.status === 403) {
+        return "auth_error";
+      }
+      if (!response.ok) {
+        return "unreachable";
+      }
+      const data = (await response.json().catch(() => null)) as { status?: string } | null;
+      return data?.status === "ok" ? "ok" : "unreachable";
+    } catch {
+      return "unreachable";
+    }
+  }
+
   async ask(
     question: string,
     locale: LocaleCode,
@@ -239,12 +322,14 @@ export class PortfolioChatClient {
   ): Promise<ChatTurnResult> {
     let streamed = "";
     let errorKey = "assistant.unavailable";
+    let errorKind: ChatErrorKind = "recoverable";
 
     try {
       const requireAccess = Boolean(SITE_CONFIG.turnstileSiteKey && SITE_CONFIG.accessEndpoint);
       if (requireAccess && Date.now() >= this.accessExpiresAt) {
         callbacks.onStatus("assistant.verifying");
         errorKey = "assistant.verificationFailed";
+        errorKind = "recoverable";
         const challengeToken = await getTurnstileToken(
           challengeContainer,
           SITE_CONFIG.turnstileSiteKey,
@@ -253,35 +338,51 @@ export class PortfolioChatClient {
         );
 
         errorKey = "assistant.verificationUnavailable";
+        errorKind = "network";
         const payload: Record<string, string> = { challengeToken };
         if (this.accessToken && this.sessionId) {
           payload.accessToken = this.accessToken;
           payload.sessionId = this.sessionId;
         }
 
-        const accessRes = await fetch(SITE_CONFIG.accessEndpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
-          credentials: "omit",
-          redirect: "error",
-          referrerPolicy: "no-referrer",
-          cache: "no-store",
-        });
+        const accessRes = await fetchWithConnectTimeout(
+          SITE_CONFIG.accessEndpoint,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify(payload),
+            credentials: "omit",
+            redirect: "error",
+            referrerPolicy: "no-referrer",
+            cache: "no-store",
+          },
+          signal,
+          ACCESS_CONNECT_TIMEOUT_MS
+        );
 
         if (!accessRes.ok) {
           if (accessRes.status === 429) {
             errorKey = "assistant.verificationLimited";
+            errorKind = "recoverable";
             callbacks.onRateLimitUntil?.(Date.now() + retryDelayFromHeader(accessRes, RATE_WINDOW_MS));
-          } else if (accessRes.status === 400 || accessRes.status === 403) {
+          } else if (accessRes.status === 401 || accessRes.status === 403) {
+            this.accessExpiresAt = 0;
             errorKey = "assistant.verificationRejected";
-          } else if (accessRes.status >= 500) {
-            callbacks.onRateLimitUntil?.(Date.now() + retryDelayFromHeader(accessRes, VERIFICATION_RETRY_DELAY_MS));
+            errorKind = "auth";
+          } else if (accessRes.status === 400) {
+            errorKey = "assistant.verificationRejected";
+            errorKind = "recoverable";
+          } else {
+            errorKey = "assistant.verificationUnavailable";
+            errorKind = "recoverable";
+            if (accessRes.status >= 500) {
+              callbacks.onRateLimitUntil?.(Date.now() + retryDelayFromHeader(accessRes, VERIFICATION_RETRY_DELAY_MS));
+            }
           }
           throw new Error(`Access rejected: ${accessRes.status}`);
         }
 
+        errorKind = "recoverable";
         const cred = (await accessRes.json()) as {
           accessToken?: string;
           expiresIn?: number;
@@ -296,24 +397,30 @@ export class PortfolioChatClient {
       }
 
       errorKey = "assistant.unavailable";
+      errorKind = "network";
       callbacks.onStatus("assistant.waiting");
 
-      const response = await fetch(SITE_CONFIG.chatEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({
-          message: question,
-          sessionId: this.sessionId,
-          accessToken: this.accessToken,
-        }),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-        credentials: "omit",
-        redirect: "error",
-        referrerPolicy: "no-referrer",
-      });
+      const response = await fetchWithConnectTimeout(
+        SITE_CONFIG.chatEndpoint,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+          body: JSON.stringify({
+            message: question,
+            sessionId: this.sessionId,
+            accessToken: this.accessToken,
+          }),
+          credentials: "omit",
+          redirect: "error",
+          referrerPolicy: "no-referrer",
+        },
+        signal,
+        STREAM_CONNECT_TIMEOUT_MS
+      );
 
       if (!response.ok) {
         if (response.status === 429) {
+          errorKind = "recoverable";
           const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
           if (body?.error?.code === "daily_limit") {
             errorKey = "assistant.dailyLimit";
@@ -321,21 +428,35 @@ export class PortfolioChatClient {
             errorKey = "assistant.limited";
             callbacks.onRateLimitUntil?.(Date.now() + retryDelayFromHeader(response, RATE_WINDOW_MS));
           }
+        } else if (response.status === 409) {
+          errorKind = "recoverable";
+          const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
+          errorKey = body?.error?.code === "session_busy" ? "assistant.sessionBusy" : "assistant.unavailable";
+          callbacks.onRateLimitUntil?.(Date.now() + retryDelayFromHeader(response, SESSION_BUSY_RETRY_DELAY_MS));
         } else if (response.status === 404) {
-          this.sessionId = undefined;
-          errorKey = "assistant.sessionExpired";
+          errorKind = "recoverable";
+          if (this.sessionId) {
+            this.sessionId = undefined;
+            errorKey = "assistant.sessionExpired";
+          } else {
+            errorKey = "assistant.unavailable";
+          }
         } else if (response.status === 401 || response.status === 403) {
           this.accessExpiresAt = 0;
+          errorKind = "auth";
           errorKey = "assistant.verificationRejected";
         } else {
+          errorKind = "recoverable";
           errorKey = "assistant.unavailable";
         }
         throw new Error(`Chat HTTP ${response.status}`);
       }
 
-      const result = await readSseStream(response, (ev) => {
+      errorKind = "recoverable";
+      const result = await readSseStream(response, signal, (ev) => {
         if (ev.type === "error") {
           if (ev.code === "daily_limit") errorKey = "assistant.dailyLimit";
+          else if (ev.code === "session_busy") errorKey = "assistant.sessionBusy";
           else if (ev.code === "rate_limited" || ev.code === "busy") errorKey = "assistant.limited";
           throw new Error(ev.code ?? "Stream error");
         }
@@ -348,11 +469,11 @@ export class PortfolioChatClient {
       if (signal.aborted) return { text: streamed, aborted: true };
       const finalText = typeof result.text === "string" && result.text.trim() ? result.text : streamed;
       if (typeof result.sessionId === "string") this.sessionId = result.sessionId;
-      if (!finalText.trim()) return { text: "", errorKey: "assistant.unavailable" };
+      if (!finalText.trim()) return { text: "", errorKey: "assistant.unavailable", errorKind: "recoverable" };
       return { text: finalText };
     } catch {
       if (signal.aborted) return { text: streamed, aborted: true };
-      return { text: streamed, errorKey };
+      return { text: streamed, errorKey, errorKind };
     }
   }
 }
@@ -411,6 +532,50 @@ function appendTokens(parent: Node, tokens: Token[], locale: LocaleCode): void {
           list.appendChild(li);
         }
         parent.appendChild(list);
+        break;
+      }
+      case "table": {
+        const t = token as Tokens.Table;
+        const wrap = document.createElement("div");
+        wrap.className = "chat-table-wrap";
+        const table = document.createElement("table");
+        if (Array.isArray(t.header) && t.header.length > 0) {
+          const thead = document.createElement("thead");
+          const tr = document.createElement("tr");
+          for (let i = 0; i < t.header.length; i++) {
+            const cell = t.header[i];
+            const th = document.createElement("th");
+            th.scope = "col";
+            const align = t.align?.[i];
+            if (align === "left" || align === "center" || align === "right") {
+              th.style.textAlign = align;
+            }
+            appendTokens(th, cell.tokens ?? [], locale);
+            tr.appendChild(th);
+          }
+          thead.appendChild(tr);
+          table.appendChild(thead);
+        }
+        if (Array.isArray(t.rows) && t.rows.length > 0) {
+          const tbody = document.createElement("tbody");
+          for (const row of t.rows) {
+            const tr = document.createElement("tr");
+            for (let i = 0; i < row.length; i++) {
+              const cell = row[i];
+              const td = document.createElement("td");
+              const align = t.align?.[i];
+              if (align === "left" || align === "center" || align === "right") {
+                td.style.textAlign = align;
+              }
+              appendTokens(td, cell.tokens ?? [], locale);
+              tr.appendChild(td);
+            }
+            tbody.appendChild(tr);
+          }
+          table.appendChild(tbody);
+        }
+        wrap.appendChild(table);
+        parent.appendChild(wrap);
         break;
       }
       case "strong":

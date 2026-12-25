@@ -10,6 +10,7 @@ export interface V2Messages {
   "scene.reset": string;
   "scene.pause": string;
   "scene.resume": string;
+  "scene.systemReduced": string;
   "scene.retry": string;
   "scene.switcherLabel": string;
   "scene.stageLabel": string;
@@ -26,6 +27,10 @@ export interface V2Messages {
   "core.layer.heatsink": string;
   "core.layer.processor": string;
   "core.layer.base": string;
+  "core.stack.lid": string;
+  "core.stack.heatsink": string;
+  "core.stack.processor": string;
+  "core.stack.base": string;
   "core.short.lid": string;
   "core.short.heatsink": string;
   "core.short.processor": string;
@@ -44,6 +49,11 @@ export interface V2Messages {
   "pet.voiceError": string;
   "assistant.title": string;
   "assistant.online": string;
+  "assistant.offlineBadge": string;
+  "assistant.offlineNotice": string;
+  "assistant.authFailedNotice": string;
+  "assistant.recheck": string;
+  "assistant.rechecking": string;
   "assistant.open": string;
   "assistant.collapse": string;
   "assistant.typeInstead": string;
@@ -62,6 +72,7 @@ export interface V2Messages {
   "assistant.verificationLimited": string;
   "assistant.retryCountdown": string;
   "assistant.sessionExpired": string;
+  "assistant.sessionBusy": string;
   "assistant.stopped": string;
   "assistant.limited": string;
   "assistant.dailyLimit": string;
@@ -92,6 +103,7 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "scene.reset": "复位",
     "scene.pause": "暂停动效",
     "scene.resume": "恢复动效",
+    "scene.systemReduced": "系统已开启减少动效",
     "scene.retry": "重新加载",
     "scene.switcherLabel": "工作室视角",
     "scene.stageLabel": "深夜工作室 3D 舞台",
@@ -108,6 +120,10 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "core.layer.heatsink": "02 · 服务 · 移动端社区微服务",
     "core.layer.processor": "03 · 智能 · AI 语音桌宠",
     "core.layer.base": "04 · 数据 · 分布式 RAG 知识库",
+    "core.stack.lid": "React · UI 选型 · 可访问性 · 许可核对",
+    "core.stack.heatsink": "Spring Cloud · Nacos · ShardingSphere · K8s",
+    "core.stack.processor": "Python · LangGraph · Opus · WebSocket",
+    "core.stack.base": "BGE-M3 · Chroma · FastAPI · Spring Boot",
     "core.short.lid": "交互",
     "core.short.heatsink": "服务",
     "core.short.processor": "智能",
@@ -126,6 +142,11 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "pet.voiceError": "语音识别未能完成，请重试或改用文字输入。",
     "assistant.title": "和桌宠聊聊",
     "assistant.online": "桌宠问答",
+    "assistant.offlineBadge": "离线待机",
+    "assistant.offlineNotice": "线上 AI 问答服务当前不可达，已暂时收起提问表单。你仍可与 3D 桌宠互动或浏览全部项目与简历。",
+    "assistant.authFailedNotice": "线上 AI 问答鉴权未通过或已失效，已暂时收起提问表单，请重新检测连接。",
+    "assistant.recheck": "重新检测连接",
+    "assistant.rechecking": "正在检测连接…",
     "assistant.open": "问问桌宠",
     "assistant.collapse": "收起对话",
     "assistant.typeInstead": "改用文字输入",
@@ -144,6 +165,7 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "assistant.verificationLimited": "访客验证请求过多，请稍后重试。",
     "assistant.retryCountdown": "{seconds} 秒后可重试",
     "assistant.sessionExpired": "这次对话已过期，重试连接会开始新对话。",
+    "assistant.sessionBusy": "上一条回答仍在处理中，请稍候片刻再重试。",
     "assistant.stopped": "已停止回答。",
     "assistant.limited": "请求过于频繁，请稍后重试。",
     "assistant.dailyLimit": "今天的 AI 问答额度已用完，请稍后再来。",
@@ -172,6 +194,7 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "scene.reset": "復位",
     "scene.pause": "暫停動效",
     "scene.resume": "恢復動效",
+    "scene.systemReduced": "系統已開啟減少動效",
     "scene.retry": "重新載入",
     "scene.switcherLabel": "工作室視角",
     "scene.stageLabel": "深夜工作室 3D 舞台",
@@ -188,6 +211,10 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "core.layer.heatsink": "02 · 服務 · 行動端社群微服務",
     "core.layer.processor": "03 · 智慧 · AI 語音桌寵",
     "core.layer.base": "04 · 資料 · 分散式 RAG 知識庫",
+    "core.stack.lid": "React · UI 選型 · 無障礙性 · 授權查核",
+    "core.stack.heatsink": "Spring Cloud · Nacos · ShardingSphere · K8s",
+    "core.stack.processor": "Python · LangGraph · Opus · WebSocket",
+    "core.stack.base": "BGE-M3 · Chroma · FastAPI · Spring Boot",
     "core.short.lid": "互動",
     "core.short.heatsink": "服務",
     "core.short.processor": "智慧",
@@ -206,6 +233,11 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "pet.voiceError": "語音辨識未能完成，請重試或改用文字輸入。",
     "assistant.title": "和桌寵聊聊",
     "assistant.online": "桌寵問答",
+    "assistant.offlineBadge": "離線待機",
+    "assistant.offlineNotice": "線上 AI 問答服務目前無法連線，已暫時收起提問表單。你仍可與 3D 桌寵互動或瀏覽全部專案與履歷。",
+    "assistant.authFailedNotice": "線上 AI 問答驗證未通過或已失效，已暫時收起提問表單，請重新檢測連線。",
+    "assistant.recheck": "重新檢測連線",
+    "assistant.rechecking": "正在檢測連線…",
     "assistant.open": "問問桌寵",
     "assistant.collapse": "收起對話",
     "assistant.typeInstead": "改用文字輸入",
@@ -224,6 +256,7 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "assistant.verificationLimited": "訪客驗證請求過多，請稍後重試。",
     "assistant.retryCountdown": "{seconds} 秒後可重試",
     "assistant.sessionExpired": "這次對話已逾時，重試連線會開始新對話。",
+    "assistant.sessionBusy": "上一則回答仍在處理中，請稍候片刻再重試。",
     "assistant.stopped": "已停止回答。",
     "assistant.limited": "請求過於頻繁，請稍後重試。",
     "assistant.dailyLimit": "今天的 AI 問答額度已用完，請稍後再來。",
@@ -252,6 +285,7 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "scene.reset": "Reset",
     "scene.pause": "Pause motion",
     "scene.resume": "Resume motion",
+    "scene.systemReduced": "Reduced motion enabled by system",
     "scene.retry": "Reload",
     "scene.switcherLabel": "Studio perspectives",
     "scene.stageLabel": "Night Studio 3D stage",
@@ -268,6 +302,10 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "core.layer.heatsink": "02 · Services · Community Microservices",
     "core.layer.processor": "03 · Intelligence · Voice AI Pet",
     "core.layer.base": "04 · Data · Distributed RAG KB",
+    "core.stack.lid": "React · UI Selection · Accessibility · License Review",
+    "core.stack.heatsink": "Spring Cloud · Nacos · ShardingSphere · K8s",
+    "core.stack.processor": "Python · LangGraph · Opus · WebSocket",
+    "core.stack.base": "BGE-M3 · Chroma · FastAPI · Spring Boot",
     "core.short.lid": "UI",
     "core.short.heatsink": "Services",
     "core.short.processor": "AI",
@@ -286,6 +324,11 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "pet.voiceError": "Voice recognition interrupted. Retry or type instead.",
     "assistant.title": "Ask my pet",
     "assistant.online": "Pet Q&A",
+    "assistant.offlineBadge": "Offline",
+    "assistant.offlineNotice": "Online AI Q&A is currently unreachable, so the chat composer is collapsed. You can still interact with the 3D pet or browse all projects and résumé.",
+    "assistant.authFailedNotice": "Online AI verification expired or was rejected. The chat composer is collapsed until connection is re-checked.",
+    "assistant.recheck": "Check connection",
+    "assistant.rechecking": "Checking connection…",
     "assistant.open": "Ask my pet",
     "assistant.collapse": "Close chat",
     "assistant.typeInstead": "Type instead",
@@ -304,6 +347,7 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "assistant.verificationLimited": "Too many verification attempts. Please retry shortly.",
     "assistant.retryCountdown": "Retry in {seconds} s",
     "assistant.sessionExpired": "Session expired. Reconnect to start a new chat.",
+    "assistant.sessionBusy": "The previous reply is still finishing. Please retry in a moment.",
     "assistant.stopped": "Answer stopped.",
     "assistant.limited": "Too many requests. Please try again shortly.",
     "assistant.dailyLimit": "Today’s AI allowance has been used. Please check back later.",
@@ -332,6 +376,7 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "scene.reset": "リセット",
     "scene.pause": "動きを止める",
     "scene.resume": "動きを再開",
+    "scene.systemReduced": "OS の視覚効果の削減が有効です",
     "scene.retry": "再読み込み",
     "scene.switcherLabel": "スタジオ視点",
     "scene.stageLabel": "深夜スタジオ 3D ステージ",
@@ -348,6 +393,10 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "core.layer.heatsink": "02 · サービス · コミュニティ刷新",
     "core.layer.processor": "03 · AI · 音声デスクペット",
     "core.layer.base": "04 · データ · 分散 RAG 基盤",
+    "core.stack.lid": "React · UI 選定 · アクセシビリティ · ライセンス確認",
+    "core.stack.heatsink": "Spring Cloud · Nacos · ShardingSphere · K8s",
+    "core.stack.processor": "Python · LangGraph · Opus · WebSocket",
+    "core.stack.base": "BGE-M3 · Chroma · FastAPI · Spring Boot",
     "core.short.lid": "UI",
     "core.short.heatsink": "サービス",
     "core.short.processor": "AI",
@@ -366,6 +415,11 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "pet.voiceError": "音声認識を完了できませんでした。再試行するかテキストで入力してください。",
     "assistant.title": "ペットに聞く",
     "assistant.online": "ペット Q&A",
+    "assistant.offlineBadge": "オフライン",
+    "assistant.offlineNotice": "オンライン AI 応答サービスに接続できないため、入力欄を一時的に折りたたんでいます。3D ペットやプロジェクト・経歴は引き続き閲覧できます。",
+    "assistant.authFailedNotice": "認証が無効または期限切れのため、入力欄を一時的に折りたたんでいます。接続を再確認してください。",
+    "assistant.recheck": "接続を再確認",
+    "assistant.rechecking": "接続を確認中…",
     "assistant.open": "ペットに聞く",
     "assistant.collapse": "チャットを閉じる",
     "assistant.typeInstead": "テキストで入力",
@@ -384,6 +438,7 @@ export const V2_MESSAGES: Record<LocaleCode, V2Messages> = {
     "assistant.verificationLimited": "確認リクエストが集中しています。しばらくお待ちください。",
     "assistant.retryCountdown": "再試行まで {seconds} 秒",
     "assistant.sessionExpired": "会話の期限が切れました。再接続で新しく始められます。",
+    "assistant.sessionBusy": "前の回答を処理中です。少し待ってから再試行してください。",
     "assistant.stopped": "回答を停止しました。",
     "assistant.limited": "リクエストが集中しています。しばらくしてからお試しください。",
     "assistant.dailyLimit": "本日の AI 回答上限に達しました。時間をおいてお試しください。",

@@ -79,6 +79,6 @@ export interface CoreLayerMeta {
   id: CoreLayerId;
   code: string;
   titleKey: string;
-  stackSummary: string;
+  stackKey: string;
   defaultProjectId: string;
 }

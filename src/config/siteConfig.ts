@@ -22,10 +22,16 @@ export const SITE_CONFIG = {
   healthEndpoint: chatBase ? `${chatBase}/health` : "",
   /** Cloudflare Turnstile 公开 site key（非私密密钥） */
   turnstileSiteKey: env.VITE_TURNSTILE_SITE_KEY ?? "0x4AAAAAAGIUEsPE03CdPc_I",
-  /** 页脚 ICP 备案号配置位：有值时展示，为空时不显示任何占位符 */
-  icpRecord: (env.VITE_ICP_RECORD ?? "").trim(),
+  /** 页脚 ICP 备案号配置位：默认注入正式备案号，支持通过 VITE_ICP_RECORD 环境变量覆盖 */
+  icpRecord: (env.VITE_ICP_RECORD ?? "粤ICP备2026196683号-1").trim(),
   icpUrl: "https://beian.miit.gov.cn/",
   /** GitHub 公开主页 */
   githubUsername: "wzj1228516103",
   githubProfileUrl: "https://github.com/wzj1228516103",
 } as const;
+
+/** 基于 SITE_CONFIG.siteOrigin 生成规范根域名绝对 URL */
+export function resolveCanonicalUrl(pathname = "/"): string {
+  const cleanPath = pathname.startsWith("/") ? pathname : `/${pathname}`;
+  return `${SITE_CONFIG.siteOrigin}${cleanPath}`;
+}

@@ -11,6 +11,7 @@ export interface SceneStageOptions {
   onPetChatTrigger: (trigger: HTMLElement | null) => void;
   onVoiceToggle: () => void;
   onBackToStudio: () => void;
+  onMotionStateChange?: (paused: boolean, systemReduced: boolean) => void;
 }
 
 interface ThreeRuntime {
@@ -79,7 +80,9 @@ export class SceneStage {
 
   // Single WebGL pipeline state
   private runtime: ThreeRuntime | null = null;
+  private runtimePromise: Promise<ThreeRuntime | null> | null = null;
   private controller: InteractiveSceneController | null = null;
+  private destroyed = false;
   private loadToken = 0;
   private rafId = 0;
   private lastTick = 0;
@@ -106,6 +109,9 @@ export class SceneStage {
 
   private compactQuery = window.matchMedia("(max-width: 800px)");
   private reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  private compactViewport = this.compactQuery.matches;
+  private reducedMotion = this.reducedQuery.matches;
+  private mediaWatchTimer: number | undefined;
 
   constructor(private opts: SceneStageOptions) {
     this.i18n = opts.i18n;
@@ -129,8 +135,8 @@ export class SceneStage {
 
   shouldUseStaticMode(): boolean {
     return (
-      this.compactQuery.matches ||
-      this.reducedQuery.matches ||
+      this.compactViewport ||
+      this.reducedMotion ||
       this.userPaused ||
       this.webglFailed ||
       this.isLowEndOrSaveData()
@@ -138,7 +144,11 @@ export class SceneStage {
   }
 
   get isMotionPaused(): boolean {
-    return this.userPaused || this.reducedQuery.matches;
+    return this.userPaused || this.reducedMotion;
+  }
+
+  get isSystemReducedMotion(): boolean {
+    return this.reducedMotion;
   }
 
   private renderShell(): void {
@@ -363,24 +373,54 @@ export class SceneStage {
       this.dragging = false;
     });
 
-    this.reducedQuery.addEventListener("change", () => void this.syncModeAndMount());
-    this.compactQuery.addEventListener("change", () => void this.syncModeAndMount());
+    this.reducedQuery.addEventListener("change", (ev) => {
+      this.applyMediaState(this.compactViewport, ev.matches);
+    });
+    this.compactQuery.addEventListener("change", (ev) => {
+      this.applyMediaState(ev.matches, this.reducedMotion);
+    });
+    // 兜底同步：部分 Chromium/Electron 环境下 CDP emulateMedia 不派发 MediaQueryList change，
+    // 在非 rAF 的低频定时器中对账（rAF 内严禁读取 .matches），确保开启/关闭均可靠切换并恢复。
+    this.mediaWatchTimer = window.setInterval(() => {
+      if (!document.hidden) this.reconcileMediaQueries();
+    }, 300);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) this.stopLoop();
-      else if (!this.shouldUseStaticMode() && this.controller) this.startLoop();
+      else {
+        this.reconcileMediaQueries();
+        if (!this.shouldUseStaticMode() && this.controller) this.startLoop();
+      }
     });
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.canvasHost);
   }
 
+  private reconcileMediaQueries(): void {
+    this.applyMediaState(this.compactQuery.matches, this.reducedQuery.matches);
+  }
+
+  private applyMediaState(nextCompact: boolean, nextReduced: boolean): void {
+    const reducedChanged = nextReduced !== this.reducedMotion;
+    const compactChanged = nextCompact !== this.compactViewport;
+    if (!reducedChanged && !compactChanged) return;
+    this.compactViewport = nextCompact;
+    this.reducedMotion = nextReduced;
+    if (reducedChanged) {
+      this.opts.onMotionStateChange?.(this.isMotionPaused, this.reducedMotion);
+    }
+    void this.syncModeAndMount();
+  }
+
   get stageBoxEl(): HTMLElement {
     return this.el.querySelector<HTMLElement>("[data-stage-box]")!;
   }
 
-  async init(): Promise<void> {
+  async init(initialScene: SceneId = "studio"): Promise<void> {
+    this.currentScene = initialScene;
     this.updateSceneHuds();
     this.updatePosterSource();
+    this.opts.onMotionStateChange?.(this.isMotionPaused, this.reducedMotion);
     await this.syncModeAndMount();
   }
 
@@ -392,7 +432,13 @@ export class SceneStage {
   }
 
   toggleMotionPause(): boolean {
+    if (this.reducedMotion) {
+      this.opts.onMotionStateChange?.(this.isMotionPaused, this.reducedMotion);
+      return this.isMotionPaused;
+    }
     this.userPaused = !this.userPaused;
+    this.opts.onMotionStateChange?.(this.isMotionPaused, this.reducedMotion);
+    this.setPetMood(this.petMood, this.petAudioLevel);
     void this.syncModeAndMount();
     return this.isMotionPaused;
   }
@@ -460,7 +506,7 @@ export class SceneStage {
   private updateCoreHudLabels(): void {
     const meta = CORE_LAYERS.find((l) => l.id === this.coreLayer) ?? CORE_LAYERS[2];
     this.deckCoreTitle.textContent = this.i18n.msg(meta.titleKey as "core.layer.processor");
-    this.deckCoreStack.textContent = meta.stackSummary;
+    this.deckCoreStack.textContent = this.i18n.msg(meta.stackKey as "core.stack.processor");
     for (const [id, btn] of this.coreLayerButtons) {
       btn.classList.toggle("is-active", id === this.coreLayer);
       btn.setAttribute("aria-pressed", String(id === this.coreLayer));
@@ -484,6 +530,7 @@ export class SceneStage {
     this.staticBadgeEl.textContent = this.i18n.msg("scene.staticMode");
     this.deckCoreSliderRow.hidden = useStatic;
     this.updatePosterSource();
+    this.setPetMood(this.petMood, this.petAudioLevel);
 
     if (useStatic) {
       this.stopLoop();
@@ -502,8 +549,8 @@ export class SceneStage {
     this.loadingEl.hidden = false;
 
     try {
-      const runtime = await this.ensureSingleWebGLRuntime();
-      if (token !== this.loadToken || this.shouldUseStaticMode()) return;
+      const runtime = await this.ensureSingleWebGLRuntime(token);
+      if (!runtime || token !== this.loadToken || this.shouldUseStaticMode()) return;
 
       let sceneModule: { createScene: (ctx: SceneMountContext) => InteractiveSceneController };
       if (this.currentScene === "studio") {
@@ -574,6 +621,7 @@ export class SceneStage {
       this.webglFailed = true;
       this.stopLoop();
       this.disposeActiveScene();
+      this.deckCoreSliderRow.hidden = true;
       this.loadingEl.hidden = true;
       this.canvasHost.hidden = true;
       this.posterHost.hidden = false;
@@ -582,47 +630,71 @@ export class SceneStage {
     }
   }
 
-  private async ensureSingleWebGLRuntime(): Promise<ThreeRuntime> {
+  private async ensureSingleWebGLRuntime(expectedToken: number): Promise<ThreeRuntime | null> {
     if (this.runtime) return this.runtime;
+    if (this.runtimePromise) return this.runtimePromise;
 
-    const THREE = await import("three");
-    const canvas = document.createElement("canvas");
-    canvas.className = "stage-webgl-canvas";
-    canvas.setAttribute("aria-hidden", "true");
+    this.runtimePromise = (async () => {
+      const THREE = await import("three");
+      if (this.destroyed || this.shouldUseStaticMode()) {
+        return null;
+      }
+      if (this.runtime) return this.runtime;
 
-    canvas.addEventListener("webglcontextlost", (ev) => {
-      ev.preventDefault();
-      this.stopLoop();
-      this.webglFailed = true;
-      this.canvasHost.hidden = true;
-      this.posterHost.hidden = false;
-      this.errorEl.hidden = false;
-    });
+      const canvas = document.createElement("canvas");
+      canvas.className = "stage-webgl-canvas";
+      canvas.setAttribute("aria-hidden", "true");
 
-    canvas.addEventListener("webglcontextrestored", () => {
-      this.webglFailed = false;
-      this.errorEl.hidden = true;
-      void this.syncModeAndMount();
-    });
+      canvas.addEventListener("webglcontextlost", (ev) => {
+        ev.preventDefault();
+        this.stopLoop();
+        this.webglFailed = true;
+        this.deckCoreSliderRow.hidden = true;
+        this.canvasHost.hidden = true;
+        this.posterHost.hidden = false;
+        this.errorEl.hidden = false;
+        this.stageBoxEl.dataset.sceneReady = `${this.currentScene}:error`;
+      });
 
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      alpha: false,
-      powerPreference: "high-performance",
-    });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+      canvas.addEventListener("webglcontextrestored", () => {
+        this.webglFailed = false;
+        this.errorEl.hidden = true;
+        void this.syncModeAndMount();
+      });
 
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 60);
+      const renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance",
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
 
-    this.canvasHost.replaceChildren(canvas);
-    this.canvasEl = canvas;
-    this.runtime = { THREE, renderer, scene, camera };
-    return this.runtime;
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 60);
+
+      this.canvasHost.replaceChildren(canvas);
+      this.canvasEl = canvas;
+      this.runtime = { THREE, renderer, scene, camera };
+      return this.runtime;
+    })()
+      .then((rt) => {
+        if (!rt) this.runtimePromise = null;
+        return rt;
+      })
+      .catch((err) => {
+        this.runtimePromise = null;
+        throw err;
+      });
+
+    const rt = await this.runtimePromise;
+    if (expectedToken !== this.loadToken || this.shouldUseStaticMode()) {
+      return null;
+    }
+    return rt;
   }
 
   private disposeActiveScene(): void {
@@ -715,9 +787,15 @@ export class SceneStage {
   }
 
   destroy(): void {
+    this.destroyed = true;
+    if (this.mediaWatchTimer !== undefined) {
+      clearInterval(this.mediaWatchTimer);
+      this.mediaWatchTimer = undefined;
+    }
     this.stopLoop();
     this.disposeActiveScene();
     this.resizeObserver?.disconnect();
+    this.runtimePromise = null;
     if (this.runtime) {
       this.runtime.renderer.dispose();
       this.runtime = null;

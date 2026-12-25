@@ -6,6 +6,7 @@ import { ProjectVideoDialog } from "./components/ProjectVideoDialog";
 import { SceneStage } from "./components/SceneStage";
 import { SceneSwitcher } from "./components/SceneSwitcher";
 import { SiteHeader } from "./components/SiteHeader";
+import { resolveCanonicalUrl } from "./config/siteConfig";
 import { CORE_LAYERS, PROJECTS } from "./data/portfolioData";
 import { I18nService } from "./i18n";
 import type { CoreLayerId, ProjectItem, SceneId, StudioHotspotId } from "./types";
@@ -16,6 +17,15 @@ async function bootstrap(): Promise<void> {
 
   const i18n = new I18nService();
   await i18n.init();
+
+  // 统一消费 SITE_CONFIG.siteOrigin 同步规范 canonical / og:url
+  const canonicalHref = resolveCanonicalUrl(
+    window.location.pathname === "/index.html" ? "/" : window.location.pathname
+  );
+  const canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (canonicalLink) canonicalLink.href = canonicalHref;
+  const ogUrlMeta = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+  if (ogUrlMeta) ogUrlMeta.content = canonicalHref;
 
   let currentScene: SceneId = "studio";
   let previousNonPetScene: SceneId = "studio";
@@ -82,7 +92,7 @@ async function bootstrap(): Promise<void> {
     },
     onToggleMotion: () => {
       const paused = stage.toggleMotionPause();
-      header.setMotionPaused(paused);
+      header.setMotionPaused(paused, stage.isSystemReducedMotion);
     },
   });
 
@@ -137,6 +147,9 @@ async function bootstrap(): Promise<void> {
     onBackToStudio: () => {
       switchScene("studio", null);
     },
+    onMotionStateChange: (paused, systemReduced) => {
+      header.setMotionPaused(paused, systemReduced);
+    },
   });
 
   // Left Column: Project Index (12 real projects)
@@ -188,17 +201,42 @@ async function bootstrap(): Promise<void> {
   petFab.addEventListener("click", () => {
     switchScene("pet", petFab);
     assistant.focusComposer();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    assistant.scrollComposerIntoView();
+  });
+
+  let stageIntersecting = true;
+  const mobileFabQuery = window.matchMedia("(max-width: 800px)");
+  const computeStageIntersecting = (): boolean => {
+    const rect = stage.stageBoxEl.getBoundingClientRect();
+    return rect.height > 0 && rect.bottom > 24 && rect.top < window.innerHeight;
+  };
+  const syncPetFabVisibility = () => {
+    petFab.hidden = !mobileFabQuery.matches || stageIntersecting;
+  };
+  mobileFabQuery.addEventListener("change", () => {
+    stageIntersecting = computeStageIntersecting();
+    syncPetFabVisibility();
+  });
+  window.addEventListener(
+    "scroll",
+    () => {
+      stageIntersecting = computeStageIntersecting();
+      syncPetFabVisibility();
+    },
+    { passive: true }
+  );
+  window.addEventListener("resize", () => {
+    stageIntersecting = computeStageIntersecting();
+    syncPetFabVisibility();
   });
 
   const fabObserver = new IntersectionObserver(
     ([entry]) => {
-      const mobile = window.matchMedia("(max-width: 800px)").matches;
-      petFab.hidden = !mobile || entry.isIntersecting;
+      stageIntersecting = entry.isIntersecting;
+      syncPetFabVisibility();
     },
     { threshold: 0.08 }
   );
-  fabObserver.observe(stage.stageBoxEl);
 
   // Assemble clean R2 layout: 80px Header (Brand | SceneSwitcher | Actions) + 3-column Main (23:51:26)
   const skipLink = document.createElement("a");
@@ -219,6 +257,7 @@ async function bootstrap(): Promise<void> {
 
   mainEl.append(projectIndex.el, centerCol, rightCol);
   root.replaceChildren(skipLink, header.el, mainEl, petFab);
+  fabObserver.observe(stage.stageBoxEl);
 
   function syncFabLocale(): void {
     const label = i18n.msg("assistant.open");
@@ -283,9 +322,12 @@ async function bootstrap(): Promise<void> {
 
   header.setScene(currentScene);
   switcher.setScene(currentScene);
-  header.setMotionPaused(stage.isMotionPaused);
+  header.setMotionPaused(stage.isMotionPaused, stage.isSystemReducedMotion);
   stage.setStudioHighlight(activeProject.studioTarget);
-  await stage.init();
+  if (currentScene === "pet") {
+    assistant.setExpanded(true);
+  }
+  await stage.init(currentScene);
   syncHash();
 }
 

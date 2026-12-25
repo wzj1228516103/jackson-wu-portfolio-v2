@@ -15,6 +15,8 @@ interface ChatEntry {
   content: string;
 }
 
+type OnlineState = "checking" | "online" | "offline" | "auth_failed";
+
 export class Assistant {
   readonly el: HTMLElement;
   private i18n: I18nService;
@@ -29,7 +31,11 @@ export class Assistant {
   private fullTitleEl!: HTMLElement;
   private closeBtn!: HTMLButtonElement;
   private chatLogEl!: HTMLElement;
+  private quickPromptsEl!: HTMLElement;
   private followUpsEl!: HTMLElement;
+  private offlinePanelEl!: HTMLElement;
+  private offlineNoticeEl!: HTMLElement;
+  private recheckBtn!: HTMLButtonElement;
   private statusEl!: HTMLElement;
   private countdownEl!: HTMLElement;
   private voiceFallbackEl!: HTMLElement;
@@ -47,6 +53,11 @@ export class Assistant {
 
   private expanded = false;
   private activeController: AbortController | null = null;
+  private healthController: AbortController | null = null;
+  private requestId = 0;
+  private healthToken = 0;
+  private onlineState: OnlineState = "online";
+  private consecutiveNetworkFailures = 0;
   private messages: ChatEntry[] = [];
   private streamingBubble: HTMLElement | null = null;
   private lastQuestion = "";
@@ -69,6 +80,10 @@ export class Assistant {
     this.renderShell();
     this.bindEvents();
     this.syncLocale();
+    if (this.client.isConfigured) {
+      // 挂载后异步静默探活，绝不阻塞首屏渲染
+      queueMicrotask(() => void this.checkConnection(false));
+    }
   }
 
   get isExpanded(): boolean {
@@ -97,6 +112,11 @@ export class Assistant {
         </header>
 
         <div class="assistant-chat-log" data-asst-log role="log" aria-live="polite" tabindex="0"></div>
+
+        <div class="assistant-offline-panel" data-asst-offline-panel hidden>
+          <p class="assistant-offline-notice" data-asst-offline-notice role="status"></p>
+          <button type="button" class="assistant-recheck-btn" data-asst-recheck></button>
+        </div>
 
         <div class="assistant-quick-prompts" data-asst-quick></div>
         <div class="assistant-follow-ups" data-asst-follow-ups hidden></div>
@@ -142,7 +162,11 @@ export class Assistant {
     this.fullTitleEl = this.el.querySelector("[data-asst-full-title]")!;
     this.closeBtn = this.el.querySelector("[data-asst-close]")!;
     this.chatLogEl = this.el.querySelector("[data-asst-log]")!;
+    this.quickPromptsEl = this.el.querySelector("[data-asst-quick]")!;
     this.followUpsEl = this.el.querySelector("[data-asst-follow-ups]")!;
+    this.offlinePanelEl = this.el.querySelector("[data-asst-offline-panel]")!;
+    this.offlineNoticeEl = this.el.querySelector("[data-asst-offline-notice]")!;
+    this.recheckBtn = this.el.querySelector("[data-asst-recheck]")!;
     this.statusEl = this.el.querySelector("[data-asst-status]")!;
     this.countdownEl = this.el.querySelector("[data-asst-countdown]")!;
     this.voiceFallbackEl = this.el.querySelector("[data-asst-voice-fallback]")!;
@@ -186,7 +210,11 @@ export class Assistant {
 
     this.retryBtn.addEventListener("click", () => {
       if (!this.retryQuestion || this.activeController || Date.now() < this.retryAt) return;
-      void this.submitQuestion(this.retryQuestion);
+      void this.submitQuestion(this.retryQuestion, true);
+    });
+
+    this.recheckBtn.addEventListener("click", () => {
+      void this.checkConnection(true);
     });
 
     this.clearBtn.addEventListener("click", () => this.clearConversation());
@@ -196,6 +224,71 @@ export class Assistant {
       this.clearVoiceHint();
       this.inputEl.focus({ preventScroll: true });
     });
+  }
+
+  private get isFormCollapsed(): boolean {
+    return this.onlineState === "offline" || this.onlineState === "auth_failed";
+  }
+
+  private syncOnlineStateUi(): void {
+    const collapsed = this.isFormCollapsed;
+    const checking = this.onlineState === "checking";
+    this.el.dataset.onlineState = this.onlineState;
+    this.formEl.hidden = collapsed;
+    this.quickPromptsEl.hidden = collapsed;
+    if (collapsed) {
+      this.followUpsEl.hidden = true;
+    }
+    this.offlinePanelEl.hidden = !collapsed && !checking;
+    this.recheckBtn.disabled = checking;
+
+    if (checking) {
+      this.offlineNoticeEl.textContent = this.i18n.msg("assistant.rechecking");
+      this.recheckBtn.textContent = this.i18n.msg("assistant.rechecking");
+    } else if (this.onlineState === "auth_failed") {
+      this.offlineNoticeEl.textContent = this.i18n.msg("assistant.authFailedNotice");
+      this.recheckBtn.textContent = this.i18n.msg("assistant.recheck");
+    } else if (this.onlineState === "offline") {
+      this.offlineNoticeEl.textContent = this.i18n.msg("assistant.offlineNotice");
+      this.recheckBtn.textContent = this.i18n.msg("assistant.recheck");
+    }
+
+    this.compactTitleEl.textContent = collapsed
+      ? `${this.i18n.msg("assistant.online")} · ${this.i18n.msg("assistant.offlineBadge")}`
+      : this.i18n.msg("assistant.online");
+  }
+
+  async checkConnection(userInitiated = false): Promise<void> {
+    if (!this.client.isConfigured) return;
+    this.healthController?.abort();
+    const controller = new AbortController();
+    this.healthController = controller;
+    const token = ++this.healthToken;
+
+    if (userInitiated) {
+      this.onlineState = "checking";
+      this.syncOnlineStateUi();
+    }
+
+    const status = await this.client.probeHealth(controller.signal);
+    if (token !== this.healthToken || controller.signal.aborted) return;
+    this.healthController = null;
+
+    if (status === "ok") {
+      this.consecutiveNetworkFailures = 0;
+      this.onlineState = "online";
+      this.syncOnlineStateUi();
+      this.syncButtons();
+      if (userInitiated && this.expanded) {
+        this.inputEl.focus({ preventScroll: true });
+      }
+    } else if (status === "auth_error") {
+      this.onlineState = "auth_failed";
+      this.syncOnlineStateUi();
+    } else {
+      this.onlineState = "offline";
+      this.syncOnlineStateUi();
+    }
   }
 
   setExpanded(open: boolean, focusInput = false): void {
@@ -208,7 +301,7 @@ export class Assistant {
     if (changed) {
       this.opts.onExpandedChange(open);
     }
-    if (open && focusInput) {
+    if (open && focusInput && !this.isFormCollapsed) {
       this.inputEl.focus({ preventScroll: true });
     }
   }
@@ -217,8 +310,15 @@ export class Assistant {
     this.setExpanded(true, true);
   }
 
+  scrollComposerIntoView(): void {
+    const target = this.isFormCollapsed ? this.offlinePanelEl : this.formEl;
+    if (!target || target.hidden) return;
+    target.scrollIntoView({ block: "center" });
+  }
+
   toggleVoiceInput(): void {
     this.setExpanded(true);
+    if (this.isFormCollapsed) return;
     if (this.voice.isListening) {
       this.voice.stop();
       this.opts.onMoodChange("idle", 0);
@@ -236,11 +336,14 @@ export class Assistant {
         this.syncButtons();
       },
       onFinal: (text) => {
-        this.inputEl.value = text;
+        const clean = text.trim();
+        this.inputEl.value = "";
         this.syncButtons();
         this.syncVoiceUi(false);
         this.opts.onMoodChange("idle", 0);
-        void this.submitQuestion(text);
+        if (clean) {
+          void this.submitQuestion(clean);
+        }
       },
       onLevel: (rms) => {
         this.opts.onMoodChange("listening", rms);
@@ -335,13 +438,14 @@ export class Assistant {
     this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
   }
 
-  private async submitQuestion(question: string): Promise<void> {
-    if (this.activeController || Date.now() < this.retryAt) return;
+  private async submitQuestion(question: string, isRetry = false): Promise<void> {
+    if (this.activeController || Date.now() < this.retryAt || this.isFormCollapsed) return;
     this.setExpanded(true);
     this.voice.stop();
     this.syncVoiceUi(false);
 
     const controller = new AbortController();
+    const reqId = ++this.requestId;
     this.activeController = controller;
     this.lastQuestion = question;
     this.retryQuestion = null;
@@ -350,7 +454,11 @@ export class Assistant {
     this.followUpsEl.hidden = true;
     this.opts.onMoodChange("thinking", 0.15);
 
-    this.messages.push({ role: "user", content: question });
+    const lastEntry = this.messages[this.messages.length - 1];
+    const skipDuplicateUserBubble = isRetry && lastEntry?.role === "user" && lastEntry.content === question;
+    if (!skipDuplicateUserBubble) {
+      this.messages.push({ role: "user", content: question });
+    }
     this.renderChatLog();
 
     const botBubble = document.createElement("div");
@@ -368,18 +476,27 @@ export class Assistant {
       controller.signal,
       {
         onStatus: (key) => {
+          if (reqId !== this.requestId || this.activeController !== controller) return;
           this.lastStatusKey = key;
           this.statusEl.textContent = this.i18n.msg(key as "assistant.waiting");
         },
         onDelta: (text) => {
+          if (reqId !== this.requestId || this.activeController !== controller) return;
           botBubble.classList.remove("is-streaming");
           botBubble.replaceChildren(renderSafeMarkdown(text, this.i18n.locale));
           this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
           this.opts.onMoodChange("speaking", 0.65);
         },
-        onRateLimitUntil: (ts) => this.pauseUntil(ts),
+        onRateLimitUntil: (ts) => {
+          if (reqId !== this.requestId || this.activeController !== controller) return;
+          this.pauseUntil(ts);
+        },
       }
     );
+
+    if (reqId !== this.requestId || this.activeController !== controller) {
+      return;
+    }
 
     this.activeController = null;
     this.streamingBubble = null;
@@ -394,7 +511,6 @@ export class Assistant {
       this.renderChatLog();
       this.opts.onMoodChange("idle", 0);
     } else if (result.errorKey) {
-      // HARDENING: Never hide AI entrance on 429/404/503/network errors; show retryable state!
       this.retryQuestion = question;
       this.lastStatusKey = result.errorKey;
       this.statusEl.textContent = this.i18n.msg(result.errorKey as "assistant.unavailable");
@@ -402,8 +518,32 @@ export class Assistant {
         this.messages.push({ role: "assistant", content: result.text });
       }
       this.renderChatLog();
-      this.opts.onMoodChange("error", 0);
+
+      if (result.errorKind === "auth") {
+        // 401/403 鉴权失效：优雅收起线上提问表单并保留 3D 桌宠与重检入口
+        this.consecutiveNetworkFailures = 0;
+        this.onlineState = "auth_failed";
+        this.syncOnlineStateUi();
+        this.opts.onMoodChange("idle", 0);
+      } else if (result.errorKind === "network") {
+        this.consecutiveNetworkFailures += 1;
+        if (this.consecutiveNetworkFailures >= 2) {
+          // 连续 2 次不可恢复网络断连：优雅收起线上提问表单
+          this.onlineState = "offline";
+          this.syncOnlineStateUi();
+          this.opts.onMoodChange("idle", 0);
+        } else {
+          this.opts.onMoodChange("error", 0);
+        }
+      } else {
+        // 429 / 404 / 503 / 5xx / 409 session_busy：绝不隐藏 AI 入口，保留重试
+        this.consecutiveNetworkFailures = 0;
+        this.opts.onMoodChange("error", 0);
+      }
     } else {
+      this.consecutiveNetworkFailures = 0;
+      this.onlineState = "online";
+      this.syncOnlineStateUi();
       this.lastStatusKey = "";
       this.statusEl.textContent = "";
       this.messages.push({ role: "assistant", content: result.text });
@@ -461,8 +601,11 @@ export class Assistant {
   }
 
   clearConversation(): void {
+    this.requestId += 1;
     this.activeController?.abort();
     this.activeController = null;
+    this.streamingBubble = null;
+    this.client.resetSession();
     this.retryQuestion = null;
     this.messages = [];
     this.lastStatusKey = "";
@@ -474,7 +617,7 @@ export class Assistant {
   }
 
   syncLocale(): void {
-    this.compactTitleEl.textContent = this.i18n.msg("assistant.online");
+    this.syncOnlineStateUi();
     this.compactOpenBtn.textContent = this.i18n.msg("assistant.open");
     this.fullTitleEl.textContent = this.i18n.msg("assistant.title");
     this.closeBtn.setAttribute("aria-label", this.i18n.msg("assistant.collapse"));
@@ -505,7 +648,10 @@ export class Assistant {
 
   destroy(): void {
     this.voice.stop();
+    this.requestId += 1;
+    this.healthToken += 1;
     this.activeController?.abort();
+    this.healthController?.abort();
     if (this.countdownTimer !== undefined) clearTimeout(this.countdownTimer);
   }
 }

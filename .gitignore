@@ -2,7 +2,3 @@
 /dist/
 .env.local
 .env.*.local
-/chat/.env*
-!/chat/.env.example
-/chat/approved/
-/chat/__pycache__/
