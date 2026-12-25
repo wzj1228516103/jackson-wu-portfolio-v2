@@ -1,0 +1,270 @@
+import "./styles/main.css";
+import { Assistant } from "./components/Assistant";
+import { ProfilePanel } from "./components/ProfilePanel";
+import { ProjectIndex } from "./components/ProjectIndex";
+import { ProjectVideoDialog } from "./components/ProjectVideoDialog";
+import { SceneStage } from "./components/SceneStage";
+import { SceneSwitcher } from "./components/SceneSwitcher";
+import { SiteHeader } from "./components/SiteHeader";
+import { CORE_LAYERS, PROJECTS } from "./data/portfolioData";
+import { I18nService } from "./i18n";
+import type { CoreLayerId, ProjectItem, SceneId, StudioHotspotId } from "./types";
+
+async function bootstrap(): Promise<void> {
+  const root = document.getElementById("app");
+  if (!root) return;
+
+  const i18n = new I18nService();
+  await i18n.init();
+
+  let currentScene: SceneId = "studio";
+  let activeProject: ProjectItem = PROJECTS[0];
+  let sceneTriggerEl: HTMLElement | null = null;
+
+  const initialSceneParam = new URLSearchParams(window.location.search).get("scene");
+  if (initialSceneParam === "core" || initialSceneParam === "pet" || initialSceneParam === "studio") {
+    currentScene = initialSceneParam;
+  }
+
+  function applySceneAttributes(scene: SceneId): void {
+    document.documentElement.dataset.view = scene;
+    document.documentElement.dataset.scene = scene;
+  }
+  applySceneAttributes(currentScene);
+
+  // Video dialog (12 projects + 64s tour)
+  const videoDialog = new ProjectVideoDialog({
+    i18n,
+    onJumpToDetail: (projectId) => {
+      profilePanel.scrollToAnchor(`#${projectId}`);
+    },
+  });
+  document.body.appendChild(videoDialog.el);
+
+  // Switch scene while preserving selected project, chat log, input draft, and reading scroll!
+  function switchScene(next: SceneId, trigger: HTMLElement | null): void {
+    if (next !== currentScene && next !== "studio" && trigger) {
+      sceneTriggerEl = trigger;
+    }
+    currentScene = next;
+    applySceneAttributes(next);
+    header.setScene(next);
+    switcher.setScene(next);
+    void stage.setScene(next);
+
+    // On Scene C (pet), smoothly expand assistant chat; on A/B keep assistant docked without losing draft
+    if (next === "pet") {
+      assistant.setExpanded(true);
+    }
+  }
+
+  // Scene Switcher (lives in center of R2 SiteHeader)
+  const switcher = new SceneSwitcher({
+    i18n,
+    onSelect: (scene, trigger) => switchScene(scene, trigger),
+  });
+
+  // Header
+  const header = new SiteHeader({
+    i18n,
+    switcherEl: switcher.el,
+    onBrandClick: () => switchScene("studio", null),
+    onOpenTour: (trigger) => videoDialog.openTour(trigger),
+    onChangeLocale: (locale) => {
+      void i18n.setLocale(locale);
+    },
+    onToggleMotion: () => {
+      const paused = stage.toggleMotionPause();
+      header.setMotionPaused(paused);
+    },
+  });
+
+  // Assistant (reuses api.jacksonwu.site + Web Speech API voice input)
+  const assistant = new Assistant({
+    i18n,
+    onMoodChange: (mood, level = 0) => {
+      stage.setPetMood(mood, level);
+    },
+  });
+
+  // Central 3D Scene Stage (single WebGL pipeline + lazy per-scene chunks + compressed WebP fallback)
+  const stage = new SceneStage({
+    i18n,
+    onStudioHotspot: (id: StudioHotspotId, trigger) => {
+      if (id === "coreBox") {
+        switchScene("core", trigger);
+      } else if (id === "pet") {
+        switchScene("pet", trigger);
+      } else if (id === "server") {
+        profilePanel.scrollToAnchor("#skills");
+      } else {
+        profilePanel.scrollToAnchor(`#${activeProject.id}`);
+      }
+    },
+    onCoreLayerSelect: (layer: CoreLayerId) => {
+      const layerMeta = CORE_LAYERS.find((l) => l.id === layer);
+      const matchingProject =
+        PROJECTS.find((p) => p.id === layerMeta?.defaultProjectId) ??
+        PROJECTS.find((p) => p.coreLayer === layer);
+      if (matchingProject) {
+        activeProject = matchingProject;
+        projectIndex.setSelectedProject(matchingProject.id, true);
+      }
+    },
+    onPetChatTrigger: (trigger) => {
+      if (currentScene !== "pet") {
+        switchScene("pet", trigger);
+      }
+      assistant.focusComposer();
+    },
+    onVoiceToggle: () => {
+      assistant.toggleVoiceInput();
+    },
+    onBackToStudio: () => {
+      switchScene("studio", null);
+    },
+  });
+
+  // Left Column: Project Index (12 real projects)
+  const projectIndex = new ProjectIndex({
+    i18n,
+    onSelectProject: (project) => {
+      activeProject = project;
+      stage.setStudioHighlight(project.studioTarget);
+      stage.setCoreLayer(project.coreLayer);
+      profilePanel.scrollToAnchor(`#${project.id}`);
+    },
+    onHoverProject: (project) => {
+      if (project) {
+        stage.setStudioHighlight(project.studioTarget);
+        if (currentScene === "core") stage.setCoreLayer(project.coreLayer);
+      } else {
+        stage.setStudioHighlight(activeProject.studioTarget);
+      }
+    },
+    onPlayDemo: (project, trigger) => {
+      activeProject = project;
+      videoDialog.openProject(project, trigger);
+    },
+    onCountChange: (count) => header.setProjectCount(count),
+  });
+
+  // Right Column: Profile Panel + Assistant
+  const profilePanel = new ProfilePanel({
+    i18n,
+    onPlayProjectDemo: (project, trigger) => videoDialog.openProject(project, trigger),
+    onSelectProject: (project) => {
+      activeProject = project;
+      projectIndex.setSelectedProject(project.id);
+      stage.setStudioHighlight(project.studioTarget);
+      stage.setCoreLayer(project.coreLayer);
+    },
+  });
+
+  // Mobile floating Pet FAB (shown when stage scrolls out of viewport on mobile <=800px)
+  const petFab = document.createElement("button");
+  petFab.type = "button";
+  petFab.id = "pet-fab";
+  petFab.className = "pet-floating-fab";
+  petFab.hidden = true;
+  petFab.innerHTML = `<img src="/scenes/pet-avatar.webp" alt="" width="36" height="36" decoding="async" /><span data-fab-label></span>`;
+  petFab.addEventListener("click", () => {
+    switchScene("pet", petFab);
+    assistant.focusComposer();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  const fabObserver = new IntersectionObserver(
+    ([entry]) => {
+      const mobile = window.matchMedia("(max-width: 800px)").matches;
+      petFab.hidden = !mobile || entry.isIntersecting;
+    },
+    { threshold: 0.08 }
+  );
+  fabObserver.observe(stage.stageBoxEl);
+
+  // Assemble clean R2 layout: 80px Header (Brand | SceneSwitcher | Actions) + 3-column Main (23:51:26)
+  const skipLink = document.createElement("a");
+  skipLink.className = "skip-link";
+  skipLink.href = "#profile";
+  skipLink.textContent = i18n.t("跳到简历");
+
+  const mainEl = document.createElement("main");
+  mainEl.className = "v2-layout";
+
+  const centerCol = document.createElement("div");
+  centerCol.className = "stage-column";
+  centerCol.append(stage.el);
+
+  const rightCol = document.createElement("div");
+  rightCol.className = "right-column";
+  rightCol.append(profilePanel.el, assistant.el);
+
+  mainEl.append(projectIndex.el, centerCol, rightCol);
+  root.replaceChildren(skipLink, header.el, mainEl, petFab);
+
+  function syncFabLocale(): void {
+    const label = i18n.msg("assistant.open");
+    petFab.querySelector("[data-fab-label]")!.textContent = label;
+    petFab.setAttribute("aria-label", label);
+  }
+  syncFabLocale();
+
+  i18n.onChange(() => {
+    skipLink.textContent = i18n.t("跳到简历");
+    header.syncLocale();
+    switcher.syncLocale();
+    stage.syncLocale();
+    projectIndex.syncLocale();
+    profilePanel.syncLocale();
+    assistant.syncLocale();
+    videoDialog.syncLocale();
+    syncFabLocale();
+  });
+
+  // Keyboard Escape: return from B/C closeup back to Studio panorama & restore trigger focus
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape") return;
+    if (document.querySelector("dialog[open]")) return;
+    if (currentScene !== "studio") {
+      ev.preventDefault();
+      const backFocus = sceneTriggerEl;
+      sceneTriggerEl = null;
+      switchScene("studio", null);
+      if (backFocus && backFocus.isConnected) backFocus.focus({ preventScroll: true });
+      else switcher.focusTab("studio");
+    }
+  });
+
+  function syncHash(): void {
+    const hash = window.location.hash;
+    if (!hash) return;
+    if (hash === "#tour") {
+      videoDialog.openTour(null);
+      return;
+    }
+    if (hash === "#projects" || hash === "#work") {
+      document.getElementById("work")?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    const matchedProject = PROJECTS.find((p) => `#${p.id}` === hash);
+    if (matchedProject) {
+      activeProject = matchedProject;
+      projectIndex.setSelectedProject(matchedProject.id);
+      stage.setStudioHighlight(matchedProject.studioTarget);
+      stage.setCoreLayer(matchedProject.coreLayer);
+    }
+    profilePanel.scrollToAnchor(hash);
+  }
+
+  window.addEventListener("hashchange", syncHash);
+
+  header.setScene(currentScene);
+  switcher.setScene(currentScene);
+  header.setMotionPaused(stage.isMotionPaused);
+  stage.setStudioHighlight(activeProject.studioTarget);
+  await stage.init();
+  syncHash();
+}
+
+void bootstrap();

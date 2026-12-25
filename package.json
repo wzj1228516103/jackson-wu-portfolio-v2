@@ -1,0 +1,22 @@
+{
+  "name": "jackson-wu-portfolio-v2",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "JacksonWu 个人网站 V2 — 三场景 3D 交互版（深夜工作室 / 计算核心 / 语音桌宠）",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173"
+  },
+  "dependencies": {
+    "marked": "^15.0.12",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.174.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.5"
+  }
+}

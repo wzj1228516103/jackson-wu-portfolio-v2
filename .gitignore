@@ -1,4 +1,7 @@
-/dist/project-stars.json
+/node_modules/
+/dist/
+.env.local
+.env.*.local
 /chat/.env*
 !/chat/.env.example
 /chat/approved/
