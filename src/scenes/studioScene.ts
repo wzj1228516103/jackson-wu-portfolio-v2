@@ -880,11 +880,20 @@ export function createScene(ctx: SceneMountContext): InteractiveSceneController 
   const keyboardMats: THREE.MeshStandardMaterial[] = [];
   const serverMats: THREE.MeshStandardMaterial[] = [];
 
-  // Async GLB Loader (Meshopt ONLY, zero Draco, true AbortController cancellation)
+  // Async GLB Loader (Meshopt ONLY, zero Draco, true AbortController cancellation + pendingModels leak guard)
   let disposed = false;
+  let decorStarted = false;
   const abortController = new AbortController();
+  const pendingModels = new Set<THREE.Object3D>();
   const gltfLoader = new GLTFLoader();
   gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+
+  function flushPendingModels(): void {
+    for (const obj of pendingModels) {
+      disposeObject3D(obj);
+    }
+    pendingModels.clear();
+  }
 
   async function fetchAndParseGlb(name: string): Promise<THREE.Group | null> {
     if (disposed) return null;
@@ -899,6 +908,7 @@ export function createScene(ctx: SceneMountContext): InteractiveSceneController 
       return null;
     }
     gltf.scene.updateMatrixWorld(true);
+    pendingModels.add(gltf.scene);
     return gltf.scene;
   }
 
@@ -928,6 +938,9 @@ export function createScene(ctx: SceneMountContext): InteractiveSceneController 
       }
     });
     studioRoot.add(obj);
+    if (!cloneSource) {
+      pendingModels.delete(source);
+    }
     return obj;
   }
 
@@ -959,13 +972,60 @@ export function createScene(ctx: SceneMountContext): InteractiveSceneController 
     }
   }
 
+  async function loadDecorModels(): Promise<void> {
+    if (disposed || decorStarted) return;
+    decorStarted = true;
+    try {
+      const decorEntries = await Promise.all(
+        DECOR_MODELS.map(async (name) => [name, await fetchAndParseGlb(name)] as const)
+      );
+      if (disposed) {
+        flushPendingModels();
+        return;
+      }
+
+      for (const [name, obj] of decorEntries) {
+        if (!obj) continue;
+        if (name === "potted_plant_02") {
+          placeModel(obj, 1.343, 0, 0.568, -0.41, 1.02, false);
+          addContactShadow(1.335, 0.007, 0.57, 0.82, 0.82);
+        } else if (name === "potted_plant_04") {
+          placeModel(obj, -0.696, DESK_TOP, -0.218, 0, 0.86, false);
+          addContactShadow(-0.696, DESK_TOP + 0.003, -0.218, 0.28, 0.22);
+        } else if (name === "teacup") {
+          placeModel(obj, 0.515, DESK_TOP + 0.001, -0.036, 1.57, 1.075, false);
+          addContactShadow(0.515, DESK_TOP + 0.002, -0.03, 0.24, 0.21);
+        }
+      }
+      flushPendingModels();
+      if (!renderer.getContext().isContextLost()) {
+        renderer.shadowMap.needsUpdate = true;
+        renderer.render(scene, orthoCam);
+      }
+    } catch (err) {
+      flushPendingModels();
+      if (disposed || abortController.signal.aborted) return;
+      console.error("[SceneA] Decor GLB load failed:", err);
+    }
+  }
+
+  const onVisibilityForDecor = () => {
+    if (!document.hidden && !disposed) {
+      document.removeEventListener("visibilitychange", onVisibilityForDecor);
+      void loadDecorModels();
+    }
+  };
+
   // Stage 1 (Core 6 GLBs: 577,664 B) -> show scene fast -> Stage 2 (Decor 3 GLBs: 596,736 B)
   void (async () => {
     try {
       const coreEntries = await Promise.all(
         CORE_MODELS.map(async (name) => [name, await fetchAndParseGlb(name)] as const)
       );
-      if (disposed) return;
+      if (disposed) {
+        flushPendingModels();
+        return;
+      }
 
       const coreMap = new Map<string, THREE.Group>();
       for (const [name, obj] of coreEntries) {
@@ -1068,34 +1128,26 @@ export function createScene(ctx: SceneMountContext): InteractiveSceneController 
         });
       }
 
+      flushPendingModels();
+      if (disposed || renderer.getContext().isContextLost()) {
+        if (!disposed) ctx.onSceneAssetsError?.();
+        return;
+      }
+
       renderer.shadowMap.needsUpdate = true;
       applyOrthoCamera();
       renderer.render(scene, orthoCam);
       ctx.onSceneAssetsReady?.();
 
-      // Stage 2: Decor 3 GLBs (skip if disposed or tab hidden)
-      if (disposed || document.hidden) return;
-      const decorEntries = await Promise.all(
-        DECOR_MODELS.map(async (name) => [name, await fetchAndParseGlb(name)] as const)
-      );
+      // Stage 2: Decor 3 GLBs (后台打开时注册一次性切回前台补载)
       if (disposed) return;
-
-      for (const [name, obj] of decorEntries) {
-        if (!obj) continue;
-        if (name === "potted_plant_02") {
-          placeModel(obj, 1.343, 0, 0.568, -0.41, 1.02, false);
-          addContactShadow(1.335, 0.007, 0.57, 0.82, 0.82);
-        } else if (name === "potted_plant_04") {
-          placeModel(obj, -0.696, DESK_TOP, -0.218, 0, 0.86, false);
-          addContactShadow(-0.696, DESK_TOP + 0.003, -0.218, 0.28, 0.22);
-        } else if (name === "teacup") {
-          placeModel(obj, 0.515, DESK_TOP + 0.001, -0.036, 1.57, 1.075, false);
-          addContactShadow(0.515, DESK_TOP + 0.002, -0.03, 0.24, 0.21);
-        }
+      if (document.hidden) {
+        document.addEventListener("visibilitychange", onVisibilityForDecor);
+      } else {
+        void loadDecorModels();
       }
-      renderer.shadowMap.needsUpdate = true;
-      renderer.render(scene, orthoCam);
     } catch (err) {
+      flushPendingModels();
       if (disposed || abortController.signal.aborted) return;
       console.error("[SceneA] GLB load failed:", err);
       ctx.onSceneAssetsError?.();
@@ -1239,7 +1291,19 @@ export function createScene(ctx: SceneMountContext): InteractiveSceneController 
 
     dispose() {
       disposed = true;
+      document.removeEventListener("visibilitychange", onVisibilityForDecor);
       abortController.abort();
+      flushPendingModels();
+      if (keySpot.shadow.map) {
+        keySpot.shadow.map.dispose();
+        keySpot.shadow.map = null;
+      }
+      if (keySpot.shadow.mapPass) {
+        keySpot.shadow.mapPass.dispose();
+        keySpot.shadow.mapPass = null;
+      }
+      keySpot.shadow.dispose();
+      keySpot.dispose();
       scene.remove(studioRoot);
       disposeObject3D(studioRoot);
       screenLeft.texture.dispose();

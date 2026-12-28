@@ -54,10 +54,19 @@ async function bootstrap(): Promise<void> {
 
   // Switch scene while preserving selected project, chat log, input draft, and reading scroll!
   function switchScene(next: SceneId, trigger: HTMLElement | null): void {
-    if (next !== currentScene && next !== "studio" && trigger) {
+    if (next === currentScene) {
+      // 同视角重复点击（如重复点「全景」或品牌 Logo）：短路场景重载，仅保留必要的面板收展副作用
+      if (next === "pet") {
+        assistant.setExpanded(true);
+      } else {
+        assistant.setExpanded(false);
+      }
+      return;
+    }
+    if (next !== "studio" && trigger) {
       sceneTriggerEl = trigger;
     }
-    if (next === "pet" && currentScene !== "pet") {
+    if (next === "pet") {
       previousNonPetScene = currentScene;
     }
     currentScene = next;

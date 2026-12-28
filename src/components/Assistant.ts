@@ -57,6 +57,7 @@ export class Assistant {
   private requestId = 0;
   private healthToken = 0;
   private onlineState: OnlineState = "online";
+  private collapseDuringCheck = false;
   private consecutiveNetworkFailures = 0;
   private messages: ChatEntry[] = [];
   private streamingBubble: HTMLElement | null = null;
@@ -227,7 +228,11 @@ export class Assistant {
   }
 
   private get isFormCollapsed(): boolean {
-    return this.onlineState === "offline" || this.onlineState === "auth_failed";
+    return (
+      this.onlineState === "offline" ||
+      this.onlineState === "auth_failed" ||
+      (this.onlineState === "checking" && this.collapseDuringCheck)
+    );
   }
 
   private syncOnlineStateUi(): void {
@@ -260,22 +265,45 @@ export class Assistant {
 
   async checkConnection(userInitiated = false): Promise<void> {
     if (!this.client.isConfigured) return;
+    if (!userInitiated && this.activeController) return;
     this.healthController?.abort();
     const controller = new AbortController();
     this.healthController = controller;
     const token = ++this.healthToken;
 
     if (userInitiated) {
+      this.collapseDuringCheck =
+        this.onlineState === "offline" || this.onlineState === "auth_failed" || this.collapseDuringCheck;
       this.onlineState = "checking";
       this.syncOnlineStateUi();
     }
 
-    const status = await this.client.probeHealth(controller.signal);
-    if (token !== this.healthToken || controller.signal.aborted) return;
+    let status = await this.client.probeHealth(controller.signal);
+    if (token !== this.healthToken || controller.signal.aborted || this.activeController) return;
+
+    // 启动静默探活遇到单次网络瞬断/超时时重试 1 次，确认持续不可达后再折叠表单
+    if (!userInitiated && status === "unreachable") {
+      await new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, 350);
+        controller.signal.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          { once: true }
+        );
+      });
+      if (token !== this.healthToken || controller.signal.aborted || this.activeController) return;
+      status = await this.client.probeHealth(controller.signal);
+      if (token !== this.healthToken || controller.signal.aborted || this.activeController) return;
+    }
+
     this.healthController = null;
 
-    if (status === "ok") {
+    if (status === "ok" || status === "recoverable") {
       this.consecutiveNetworkFailures = 0;
+      this.collapseDuringCheck = false;
       this.onlineState = "online";
       this.syncOnlineStateUi();
       this.syncButtons();
@@ -283,9 +311,11 @@ export class Assistant {
         this.inputEl.focus({ preventScroll: true });
       }
     } else if (status === "auth_error") {
+      this.collapseDuringCheck = true;
       this.onlineState = "auth_failed";
       this.syncOnlineStateUi();
     } else {
+      this.collapseDuringCheck = true;
       this.onlineState = "offline";
       this.syncOnlineStateUi();
     }
@@ -440,6 +470,11 @@ export class Assistant {
 
   private async submitQuestion(question: string, isRetry = false): Promise<void> {
     if (this.activeController || Date.now() < this.retryAt || this.isFormCollapsed) return;
+    // 中止在途启动探活并递增 token，杜绝探活回调在流式回答中途隐藏表单或停止按钮
+    this.healthToken += 1;
+    this.healthController?.abort();
+    this.healthController = null;
+
     this.setExpanded(true);
     this.voice.stop();
     this.syncVoiceUi(false);

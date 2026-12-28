@@ -115,6 +115,7 @@ export class SceneStage {
   // Single WebGL pipeline state
   private runtime: ThreeRuntime | null = null;
   private runtimePromise: Promise<ThreeRuntime | null> | null = null;
+  private envTargetPromise: Promise<ThreeTypes.Texture | null> | null = null;
   private controller: InteractiveSceneController | null = null;
   private destroyed = false;
   private loadToken = 0;
@@ -126,6 +127,15 @@ export class SceneStage {
   private cameraStartPos = { x: 0, y: 0, z: 0 };
   private resizeObserver: ResizeObserver | null = null;
   private posterFadeTimer: number | undefined;
+  private hudMetrics = {
+    hostW: 0,
+    hostH: 0,
+    canvasRelX: 0,
+    canvasRelY: 0,
+    canvasW: 0,
+    canvasH: 0,
+    valid: false,
+  };
 
   // Interactive & fallback state
   private currentScene: SceneId = "studio";
@@ -376,6 +386,10 @@ export class SceneStage {
     this.backBtn.addEventListener("click", () => this.opts.onBackToStudio());
 
     this.retryBtn.addEventListener("click", () => {
+      // 真实 webglcontextlost 后绝不复用坏上下文，先彻底销毁旧 runtime 再重建全新 canvas/renderer
+      if (this.isRuntimeContextLost()) {
+        this.destroyWebGLRuntime();
+      }
       this.webglFailed = false;
       this.errorEl.hidden = true;
       void this.syncModeAndMount();
@@ -383,6 +397,7 @@ export class SceneStage {
 
     this.posterImg.addEventListener("load", () => {
       this.posterErrorEl.hidden = true;
+      this.measureStageLayout();
       this.updateStudioHotspots(true);
     });
     this.posterImg.addEventListener("error", () => {
@@ -488,6 +503,16 @@ export class SceneStage {
   }
 
   async setScene(scene: SceneId): Promise<void> {
+    const expectedReady = this.webglFailed
+      ? `${scene}:error`
+      : `${scene}:${this.shouldUseStaticMode() ? "static" : "webgl"}`;
+    if (
+      this.currentScene === scene &&
+      this.stageBoxEl.dataset.sceneReady === expectedReady &&
+      !this.isRuntimeContextLost()
+    ) {
+      return;
+    }
     this.currentScene = scene;
     this.updateSceneHuds();
     this.updatePosterSource();
@@ -588,6 +613,7 @@ export class SceneStage {
     this.updateCoreHudLabels();
     this.setPetMood(this.petMood, this.petAudioLevel);
     if (isStudio) {
+      this.measureStageLayout();
       this.updateStudioHotspots(true);
     }
   }
@@ -673,33 +699,63 @@ export class SceneStage {
   }
 
   /**
+   * 仅在布局/尺寸/视口/切场景/揭示画布事件中读取一次 DOM 几何，
+   * 彻底消除 requestAnimationFrame 内的 getBoundingClientRect 强制同步重排。
+   */
+  private measureStageLayout(): void {
+    const hostRect = this.studioHud.getBoundingClientRect();
+    if (hostRect.width <= 0 || hostRect.height <= 0) {
+      this.hudMetrics.valid = false;
+      return;
+    }
+    this.hudMetrics.hostW = hostRect.width;
+    this.hudMetrics.hostH = hostRect.height;
+    if (this.canvasEl && !this.canvasHost.hidden) {
+      const cRect = this.canvasEl.getBoundingClientRect();
+      this.hudMetrics.canvasRelX = cRect.left - hostRect.left;
+      this.hudMetrics.canvasRelY = cRect.top - hostRect.top;
+      this.hudMetrics.canvasW = cRect.width;
+      this.hudMetrics.canvasH = cRect.height;
+    } else {
+      this.hudMetrics.canvasRelX = 0;
+      this.hudMetrics.canvasRelY = 0;
+      this.hudMetrics.canvasW = hostRect.width;
+      this.hudMetrics.canvasH = hostRect.height;
+    }
+    this.hudMetrics.valid = true;
+  }
+
+  /**
    * 定位 Scene A 四个热点：
-   * - 实时 WebGL 模式：按 R3-handoff 投影算法从三维锚点映射到 canvas CSS 矩形（仅坐标变化时写 DOM）；
+   * - 实时 WebGL 模式：按 R3-handoff 投影算法基于缓存几何映射到 canvas CSS 矩形（rAF 内零重排，translate3d 更新）；
    * - 静态海报模式：按 object-fit: contain 实绘矩形反算，并在窄宽下应用避让偏移确保零重叠且 >=44x44。
    */
   private updateStudioHotspots(force = false): void {
     if (this.currentScene !== "studio") return;
-    const hostRect = this.studioHud.getBoundingClientRect();
-    if (hostRect.width <= 0 || hostRect.height <= 0) return;
+    if (!this.hudMetrics.valid) return;
+    const W = this.hudMetrics.hostW;
+    const H = this.hudMetrics.hostH;
+    if (W <= 0 || H <= 0) return;
 
     const webglActive = !this.canvasHost.hidden && this.canvasEl && this.controller?.getProjectedAnchors;
     if (webglActive) {
       const projected = this.controller!.getProjectedAnchors!();
       if (!projected) return;
-      const canvasRect = this.canvasEl!.getBoundingClientRect();
-      if (canvasRect.width <= 0 || canvasRect.height <= 0) return;
+      const cw = this.hudMetrics.canvasW;
+      const ch = this.hudMetrics.canvasH;
+      if (cw <= 0 || ch <= 0) return;
 
       const positions: { id: StudioHotspotId; x: number; y: number; visible: boolean }[] = [];
       for (const id of ["monitor", "server", "coreBox", "pet"] as const) {
         const a = projected[id];
-        const x = canvasRect.left - hostRect.left + a.u * canvasRect.width;
-        const y = canvasRect.top - hostRect.top + a.v * canvasRect.height;
+        const x = this.hudMetrics.canvasRelX + a.u * cw;
+        const y = this.hudMetrics.canvasRelY + a.v * ch;
         positions.push({ id, x, y, visible: a.visible });
       }
-      this.separateHotspots(positions, hostRect.width, hostRect.height);
+      this.separateHotspots(positions, W, H);
 
       const sigParts = positions.map(
-        (p) => `${p.id}:${Math.round(p.x * 2)},${Math.round(p.y * 2)},${p.visible ? 1 : 0}`
+        (p) => `${p.id}:${Math.round(p.x * 4)},${Math.round(p.y * 4)},${p.visible ? 1 : 0}`
       );
       const sig = `gl|${sigParts.join(";")}`;
       if (!force && sig === this.lastHotspotSig) return;
@@ -710,8 +766,7 @@ export class SceneStage {
         btn.hidden = !p.visible;
         btn.tabIndex = p.visible ? 0 : -1;
         if (p.visible) {
-          btn.style.left = `${p.x.toFixed(1)}px`;
-          btn.style.top = `${p.y.toFixed(1)}px`;
+          btn.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
         }
       }
       return;
@@ -720,8 +775,6 @@ export class SceneStage {
     // Static poster mode: compute exact object-fit: contain painted box
     const iw = this.posterImg.naturalWidth || 976;
     const ih = this.posterImg.naturalHeight || 905;
-    const W = hostRect.width;
-    const H = hostRect.height;
     const s = Math.min(W / iw, H / ih);
     const drawW = iw * s;
     const drawH = ih * s;
@@ -748,7 +801,7 @@ export class SceneStage {
     }
     this.separateHotspots(positions, W, H);
 
-    const sigParts = positions.map((p) => `${p.id}:${Math.round(p.x * 2)},${Math.round(p.y * 2)}`);
+    const sigParts = positions.map((p) => `${p.id}:${Math.round(p.x * 4)},${Math.round(p.y * 4)}`);
     const sig = `st|${Math.round(W)}x${Math.round(H)}|${sigParts.join(";")}`;
     if (!force && sig === this.lastHotspotSig) return;
     this.lastHotspotSig = sig;
@@ -757,8 +810,7 @@ export class SceneStage {
       const btn = this.studioHotspotBtns.get(p.id)!;
       btn.hidden = false;
       btn.tabIndex = 0;
-      btn.style.left = `${p.x.toFixed(1)}px`;
-      btn.style.top = `${p.y.toFixed(1)}px`;
+      btn.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
     }
   }
 
@@ -770,11 +822,12 @@ export class SceneStage {
     this.loadingEl.hidden = true;
     this.posterHost.classList.add("is-faded");
     this.posterFadeTimer = window.setTimeout(() => {
-      if (!this.shouldUseStaticMode() && !this.webglFailed) {
+      if (!this.shouldUseStaticMode() && !this.webglFailed && !this.isRuntimeContextLost()) {
         this.posterHost.hidden = true;
       }
       this.posterFadeTimer = undefined;
     }, 190);
+    this.measureStageLayout();
     this.updateStudioHotspots(true);
   }
 
@@ -785,6 +838,35 @@ export class SceneStage {
     }
     this.posterHost.hidden = false;
     this.posterHost.classList.remove("is-faded");
+  }
+
+  private isRuntimeContextLost(): boolean {
+    if (!this.runtime) return false;
+    try {
+      return this.runtime.renderer.getContext().isContextLost();
+    } catch {
+      return true;
+    }
+  }
+
+  private destroyWebGLRuntime(): void {
+    this.stopLoop();
+    this.disposeActiveScene();
+    this.disposeSharedEnv();
+    this.runtimePromise = null;
+    if (this.runtime) {
+      try {
+        this.runtime.renderer.dispose();
+      } catch {
+        // Ignore teardown errors on lost context
+      }
+      this.runtime = null;
+    }
+    if (this.canvasEl) {
+      this.canvasEl.remove();
+      this.canvasEl = null;
+    }
+    this.canvasHost.replaceChildren();
   }
 
   private async syncModeAndMount(): Promise<void> {
@@ -806,7 +888,9 @@ export class SceneStage {
       this.canvasHost.hidden = true;
       this.showPosterHost();
       this.loadingEl.hidden = true;
-      box.dataset.sceneReady = `${this.currentScene}:static`;
+      this.errorEl.hidden = !this.webglFailed;
+      box.dataset.sceneReady = this.webglFailed ? `${this.currentScene}:error` : `${this.currentScene}:static`;
+      this.measureStageLayout();
       this.updateStudioHotspots(true);
       return;
     }
@@ -820,6 +904,9 @@ export class SceneStage {
     try {
       const runtime = await this.ensureSingleWebGLRuntime(token);
       if (!runtime || token !== this.loadToken || this.shouldUseStaticMode()) return;
+      if (runtime.renderer.getContext().isContextLost()) {
+        throw new Error("WebGL context lost before mount");
+      }
 
       let sceneModule: { createScene: (ctx: SceneMountContext) => InteractiveSceneController };
       let envTexture: ThreeTypes.Texture | null = null;
@@ -829,6 +916,10 @@ export class SceneStage {
           import("../scenes/studioScene"),
           this.ensureSharedEnvTexture(runtime),
         ]);
+        if (!envTex) {
+          if (token !== this.loadToken || this.shouldUseStaticMode()) return;
+          throw new Error("Shared PMREM environment unavailable");
+        }
         sceneModule = mod;
         envTexture = envTex;
       } else if (this.currentScene === "core") {
@@ -838,6 +929,9 @@ export class SceneStage {
       }
 
       if (token !== this.loadToken || this.shouldUseStaticMode()) return;
+      if (runtime.renderer.getContext().isContextLost()) {
+        throw new Error("WebGL context lost after module import");
+      }
 
       this.disposeActiveScene();
 
@@ -863,21 +957,16 @@ export class SceneStage {
         getSharedEnvTexture: () => envTexture!,
         onSceneAssetsReady: () => {
           if (token !== this.loadToken || this.shouldUseStaticMode()) return;
+          if (runtime.renderer.getContext().isContextLost()) {
+            this.enterWebGLErrorState();
+            return;
+          }
           this.revealWebGLCanvas();
           box.dataset.sceneReady = `${this.currentScene}:webgl`;
         },
         onSceneAssetsError: () => {
           if (token !== this.loadToken) return;
-          this.webglFailed = true;
-          this.stopLoop();
-          this.disposeActiveScene();
-          this.deckCoreSliderRow.hidden = true;
-          this.loadingEl.hidden = true;
-          this.canvasHost.hidden = true;
-          this.showPosterHost();
-          this.errorEl.hidden = false;
-          box.dataset.sceneReady = `${this.currentScene}:error`;
-          this.updateStudioHotspots(true);
+          this.enterWebGLErrorState();
         },
         onStudioHotspot: (id) => this.opts.onStudioHotspot(id, null),
         onCoreLayerSelect: (layer) => {
@@ -918,7 +1007,11 @@ export class SceneStage {
       ctrl.update(0.016, this.elapsed, this.pointer);
       const activeCam = ctrl.getActiveCamera?.() ?? runtime.camera;
       runtime.renderer.render(runtime.scene, activeCam);
+      if (runtime.renderer.getContext().isContextLost()) {
+        throw new Error("WebGL context lost after first frame render");
+      }
 
+      this.measureStageLayout();
       if (!isAsyncStudio) {
         this.revealWebGLCanvas();
         box.dataset.sceneReady = `${this.currentScene}:webgl`;
@@ -931,32 +1024,68 @@ export class SceneStage {
       }
     } catch {
       if (token !== this.loadToken) return;
-      this.webglFailed = true;
-      this.stopLoop();
-      this.disposeActiveScene();
-      this.deckCoreSliderRow.hidden = true;
-      this.loadingEl.hidden = true;
-      this.canvasHost.hidden = true;
-      this.showPosterHost();
-      this.errorEl.hidden = false;
-      box.dataset.sceneReady = `${this.currentScene}:error`;
-      this.updateStudioHotspots(true);
+      if (this.isRuntimeContextLost()) {
+        this.destroyWebGLRuntime();
+      }
+      this.enterWebGLErrorState();
     }
   }
 
-  private async ensureSharedEnvTexture(runtime: ThreeRuntime): Promise<ThreeTypes.Texture> {
-    if (runtime.envTarget) return runtime.envTarget.texture;
-    const { RoomEnvironment } = await import("three/examples/jsm/environments/RoomEnvironment.js");
-    const pmrem = new runtime.THREE.PMREMGenerator(runtime.renderer);
-    const env = new RoomEnvironment();
-    const target = pmrem.fromScene(env, 0.04);
-    env.dispose();
-    pmrem.dispose();
-    runtime.envTarget = target;
-    return target.texture;
+  private enterWebGLErrorState(): void {
+    this.webglFailed = true;
+    this.stopLoop();
+    this.disposeActiveScene();
+    this.disposeSharedEnv();
+    this.deckCoreSliderRow.hidden = true;
+    this.loadingEl.hidden = true;
+    this.canvasHost.hidden = true;
+    this.showPosterHost();
+    this.errorEl.hidden = false;
+    this.stageBoxEl.dataset.sceneReady = `${this.currentScene}:error`;
+    this.measureStageLayout();
+    this.updateStudioHotspots(true);
+  }
+
+  private async ensureSharedEnvTexture(runtime: ThreeRuntime): Promise<ThreeTypes.Texture | null> {
+    if (runtime.envTarget && !runtime.renderer.getContext().isContextLost()) {
+      return runtime.envTarget.texture;
+    }
+    if (this.envTargetPromise) return this.envTargetPromise;
+
+    this.envTargetPromise = (async () => {
+      const { RoomEnvironment } = await import("three/examples/jsm/environments/RoomEnvironment.js");
+      if (
+        this.destroyed ||
+        this.shouldUseStaticMode() ||
+        this.webglFailed ||
+        this.runtime !== runtime ||
+        runtime.renderer.getContext().isContextLost()
+      ) {
+        return null;
+      }
+      if (runtime.envTarget) return runtime.envTarget.texture;
+      const pmrem = new runtime.THREE.PMREMGenerator(runtime.renderer);
+      const env = new RoomEnvironment();
+      const target = pmrem.fromScene(env, 0.04);
+      env.dispose();
+      pmrem.dispose();
+      runtime.envTarget = target;
+      return target.texture;
+    })()
+      .then((tex) => {
+        if (!tex) this.envTargetPromise = null;
+        return tex;
+      })
+      .catch((err) => {
+        this.envTargetPromise = null;
+        throw err;
+      });
+
+    return this.envTargetPromise;
   }
 
   private disposeSharedEnv(): void {
+    this.envTargetPromise = null;
     if (this.runtime?.envTarget) {
       this.runtime.scene.environment = null;
       this.runtime.envTarget.dispose();
@@ -965,7 +1094,10 @@ export class SceneStage {
   }
 
   private async ensureSingleWebGLRuntime(expectedToken: number): Promise<ThreeRuntime | null> {
-    if (this.runtime) return this.runtime;
+    if (this.runtime) {
+      if (!this.isRuntimeContextLost()) return this.runtime;
+      this.destroyWebGLRuntime();
+    }
     if (this.runtimePromise) return this.runtimePromise;
 
     this.runtimePromise = (async () => {
@@ -973,7 +1105,7 @@ export class SceneStage {
       if (this.destroyed || this.shouldUseStaticMode()) {
         return null;
       }
-      if (this.runtime) return this.runtime;
+      if (this.runtime && !this.isRuntimeContextLost()) return this.runtime;
 
       const canvas = document.createElement("canvas");
       canvas.className = "stage-webgl-canvas";
@@ -981,19 +1113,12 @@ export class SceneStage {
 
       canvas.addEventListener("webglcontextlost", (ev) => {
         ev.preventDefault();
-        this.stopLoop();
-        this.disposeActiveScene();
-        this.disposeSharedEnv();
-        this.webglFailed = true;
-        this.deckCoreSliderRow.hidden = true;
-        this.canvasHost.hidden = true;
-        this.showPosterHost();
-        this.errorEl.hidden = false;
-        this.stageBoxEl.dataset.sceneReady = `${this.currentScene}:error`;
-        this.updateStudioHotspots(true);
+        if (this.canvasEl !== canvas) return;
+        this.enterWebGLErrorState();
       });
 
       canvas.addEventListener("webglcontextrestored", () => {
+        if (this.canvasEl !== canvas) return;
         this.webglFailed = false;
         this.errorEl.hidden = true;
         void this.syncModeAndMount();
@@ -1005,6 +1130,11 @@ export class SceneStage {
         alpha: false,
         powerPreference: "high-performance",
       });
+      if (renderer.getContext().isContextLost()) {
+        renderer.dispose();
+        canvas.remove();
+        throw new Error("Created WebGL context is already lost");
+      }
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1031,6 +1161,10 @@ export class SceneStage {
     if (expectedToken !== this.loadToken || this.shouldUseStaticMode()) {
       return null;
     }
+    if (rt && rt.renderer.getContext().isContextLost()) {
+      this.destroyWebGLRuntime();
+      throw new Error("WebGL runtime context lost after creation");
+    }
     return rt;
   }
 
@@ -1046,7 +1180,13 @@ export class SceneStage {
     if (this.rafId !== 0 || !this.runtime || !this.controller) return;
     this.lastTick = performance.now();
     const tick = (now: number) => {
-      if (this.shouldUseStaticMode() || document.hidden || !this.runtime || !this.controller) {
+      if (
+        this.shouldUseStaticMode() ||
+        document.hidden ||
+        !this.runtime ||
+        !this.controller ||
+        this.isRuntimeContextLost()
+      ) {
         this.rafId = 0;
         return;
       }
@@ -1083,7 +1223,7 @@ export class SceneStage {
   }
 
   private handleResize(): void {
-    if (this.runtime && this.controller && !this.canvasHost.hidden) {
+    if (this.runtime && this.controller && !this.canvasHost.hidden && !this.isRuntimeContextLost()) {
       const width = Math.max(200, this.canvasHost.clientWidth);
       const height = Math.max(200, this.canvasHost.clientHeight);
       this.runtime.renderer.setSize(width, height, false);
@@ -1093,6 +1233,7 @@ export class SceneStage {
         this.runtime.renderer.render(this.runtime.scene, activeCam);
       }
     }
+    this.measureStageLayout();
     if (this.currentScene === "studio") {
       this.updateStudioHotspots(true);
     }
@@ -1148,15 +1289,7 @@ export class SceneStage {
       clearTimeout(this.posterFadeTimer);
       this.posterFadeTimer = undefined;
     }
-    this.stopLoop();
-    this.disposeActiveScene();
-    this.disposeSharedEnv();
     this.resizeObserver?.disconnect();
-    this.runtimePromise = null;
-    if (this.runtime) {
-      this.runtime.renderer.dispose();
-      this.runtime = null;
-    }
-    this.canvasEl?.remove();
+    this.destroyWebGLRuntime();
   }
 }

@@ -9,7 +9,7 @@ export interface ChatTurnCallbacks {
 }
 
 export type ChatErrorKind = "recoverable" | "network" | "auth";
-export type HealthProbeStatus = "ok" | "unreachable" | "auth_error";
+export type HealthProbeStatus = "ok" | "recoverable" | "unreachable" | "auth_error";
 
 export interface ChatTurnResult {
   text: string;
@@ -34,6 +34,8 @@ declare global {
 const TURNSTILE_SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 const RETRYABLE_CHALLENGE_ERRORS = new Set(["110600", "200500"]);
 const RATE_WINDOW_MS = 60_000;
+const MIN_RETRY_DELAY_MS = 1_000;
+const MAX_RETRY_DELAY_MS = 300_000;
 const VERIFICATION_RETRY_DELAY_MS = 4_000;
 const SESSION_BUSY_RETRY_DELAY_MS = 3_000;
 const HEALTH_TIMEOUT_MS = 4_000;
@@ -184,9 +186,24 @@ async function getTurnstileToken(
   }
 }
 
-function retryDelayFromHeader(response: Response, fallbackMs: number): number {
-  const sec = Number(response.headers.get("Retry-After"));
-  return Number.isSafeInteger(sec) && sec > 0 && sec <= RATE_WINDOW_MS / 1000 ? sec * 1000 : fallbackMs;
+export function retryDelayFromHeader(response: Response, fallbackMs: number): number {
+  const raw = response.headers.get("Retry-After")?.trim();
+  if (!raw) return fallbackMs;
+  if (/^\d+$/.test(raw)) {
+    const sec = Number(raw);
+    if (Number.isFinite(sec) && sec > 0) {
+      return Math.min(MAX_RETRY_DELAY_MS, Math.max(MIN_RETRY_DELAY_MS, sec * 1000));
+    }
+    return fallbackMs;
+  }
+  const targetTime = Date.parse(raw);
+  if (Number.isFinite(targetTime)) {
+    const delta = targetTime - Date.now();
+    if (delta > 0) {
+      return Math.min(MAX_RETRY_DELAY_MS, Math.max(MIN_RETRY_DELAY_MS, delta));
+    }
+  }
+  return fallbackMs;
 }
 
 /**
@@ -303,11 +320,20 @@ export class PortfolioChatClient {
       if (response.status === 401 || response.status === 403) {
         return "auth_error";
       }
+      if (
+        response.status === 429 ||
+        response.status === 404 ||
+        response.status === 502 ||
+        response.status === 503 ||
+        response.status === 504
+      ) {
+        return "recoverable";
+      }
       if (!response.ok) {
         return "unreachable";
       }
       const data = (await response.json().catch(() => null)) as { status?: string } | null;
-      return data?.status === "ok" ? "ok" : "unreachable";
+      return data?.status === "ok" ? "ok" : "recoverable";
     } catch {
       return "unreachable";
     }

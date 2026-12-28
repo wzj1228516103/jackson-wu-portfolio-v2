@@ -61,10 +61,33 @@ function disposeMaterial(mat: THREE.Material): void {
 }
 
 /**
- * 递归彻底释放 Object3D 下所有几何体、材质与纹理，防止场景切换内存泄漏。
+ * 递归彻底释放 Object3D 下所有几何体、材质、纹理与灯光阴影 RenderTarget，防止场景切换显存/内存泄漏。
  */
 export function disposeObject3D(root: THREE.Object3D): void {
   root.traverse((obj) => {
+    const light = obj as THREE.Light & {
+      shadow?: {
+        map?: THREE.WebGLRenderTarget | null;
+        mapPass?: THREE.WebGLRenderTarget | null;
+        dispose?: () => void;
+      };
+      dispose?: () => void;
+    };
+    if (light.isLight) {
+      if (light.shadow) {
+        if (light.shadow.map) {
+          light.shadow.map.dispose();
+          light.shadow.map = null;
+        }
+        if (light.shadow.mapPass) {
+          light.shadow.mapPass.dispose();
+          light.shadow.mapPass = null;
+        }
+        light.shadow.dispose?.();
+      }
+      light.dispose?.();
+    }
+
     const mesh = obj as THREE.Mesh | THREE.Line | THREE.Points;
     if (mesh.geometry instanceof THREE.BufferGeometry) {
       mesh.geometry.dispose();

@@ -724,10 +724,13 @@ button, input, select {
   pointer-events: auto;
 }
 
-/* R2 Scene A Circular + Hotspots */
+/* R2/R3 Scene A Circular Projected Hotspots (GPU translate3d, zero layout thrash) */
 .studio-spot {
   position: absolute;
-  transform: translate(-50%, -50%);
+  left: 0;
+  top: 0;
+  transform: translate3d(0, 0, 0) translate(-50%, -50%);
+  will-change: transform;
   min-width: 44px;
   min-height: 44px;
   border: 0;
@@ -789,10 +792,7 @@ button, input, select {
   opacity: 1;
 }
 
-.spot-monitor { left: 47%; top: 41%; }
-.spot-coreBox { left: 63%; top: 53%; }
-.spot-pet     { left: 81%; top: 54.5%; }
-.spot-server  { left: 19.5%; top: 62%; }
+/* Positions driven by SceneStage via GPU translate3d */
 
 /* R2 Scene B Floating Layer Selectors */
 .core-layer-tag {

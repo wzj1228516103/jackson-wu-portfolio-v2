@@ -1,0 +1,650 @@
+{
+  "version": "Scene A R3",
+  "unit": "decimal bytes",
+  "deliveryBudget": 2500000,
+  "totalBytes": 1174400,
+  "uniqueTriangles": 119332,
+  "uniquePrimitives": 29,
+  "assets": [
+    {
+      "name": "curved-monitor",
+      "file": "models/studio/curved-monitor.glb",
+      "title": "曲面显示器",
+      "bytes": 34336,
+      "sha256": "cc0b21debdf38a17afbd24183fbe8b9707a1f9d5e1580730bd69c30dc6cece90",
+      "extensions": [
+        "EXT_meshopt_compression",
+        "KHR_mesh_quantization"
+      ],
+      "textures": [],
+      "externalUriCount": 0,
+      "triangles": 7024,
+      "primitives": 5,
+      "boundsMetres": {
+        "min": [
+          -0.31836,
+          -1e-05,
+          -0.16762
+        ],
+        "max": [
+          0.31836,
+          0.49401,
+          0.091
+        ]
+      },
+      "materialNames": [
+        "black",
+        "alloy",
+        "rubber",
+        "DisplayPixels",
+        "power"
+      ],
+      "validation": {
+        "errors": 0,
+        "warnings": 0,
+        "info": 3
+      },
+      "source": {
+        "creation": "Original parametric geometry for the project",
+        "reference": "reference/parts.mjs",
+        "thirdPartyModel": false,
+        "license": "Project terms, not third-party CC0"
+      }
+    },
+    {
+      "name": "desk_lamp_arm_01",
+      "file": "models/studio/desk_lamp_arm_01.glb",
+      "title": "关节台灯",
+      "bytes": 294980,
+      "sha256": "6234892796796723ce0387c1052015cf750ea37aabe7f9df8693dd0d63ce1549",
+      "extensions": [
+        "EXT_meshopt_compression",
+        "EXT_texture_webp",
+        "KHR_mesh_quantization"
+      ],
+      "textures": [
+        {
+          "codec": "image/webp",
+          "size": "512x512",
+          "bytes": 33080
+        },
+        {
+          "codec": "image/webp",
+          "size": "512x512",
+          "bytes": 38702
+        },
+        {
+          "codec": "image/webp",
+          "size": "512x512",
+          "bytes": 38990
+        }
+      ],
+      "externalUriCount": 0,
+      "triangles": 24102,
+      "primitives": 2,
+      "boundsMetres": {
+        "min": [
+          -0.11846,
+          -0.08799,
+          -0.29663
+        ],
+        "max": [
+          0.08324,
+          0.80462,
+          0.31722
+        ]
+      },
+      "materialNames": [
+        "desk_lamp_arm_01",
+        "desk_lamp_arm_01_light"
+      ],
+      "validation": {
+        "errors": 0,
+        "warnings": 2,
+        "info": 1
+      },
+      "source": {
+        "license": "CC0-1.0",
+        "credit": "Kuutti Siitonen (model and texture), Yann Kervran (rigging)",
+        "page": "https://polyhaven.com/a/desk_lamp_arm_01",
+        "download": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/desk_lamp_arm_01/desk_lamp_arm_01_1k.gltf",
+        "licensePage": "https://polyhaven.com/license",
+        "inputs": [
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/desk_lamp_arm_01/desk_lamp_arm_01_1k.gltf",
+            "bytes": 4453,
+            "sha256": "2ac8389afc1519449a9cfdf7efd9fa36780a2177bb47ab58f7a7dda7d247dc8c"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/desk_lamp_arm_01/desk_lamp_arm_01_nor_gl_1k.jpg",
+            "bytes": 651826,
+            "sha256": "feefedc3835ecef3634e97a24977451671f8f57747a023f48cd14c84bc73513a"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/desk_lamp_arm_01/desk_lamp_arm_01_arm_1k.jpg",
+            "bytes": 780379,
+            "sha256": "206404c79fb7dcf8e2c4558c13544342f87d2190526231a1750c3c9adc256fbc"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/desk_lamp_arm_01/desk_lamp_arm_01_diff_1k.jpg",
+            "bytes": 702522,
+            "sha256": "159eb178aba3271bd555cbe07ca36431d8af9a006f0b8e9d8c67030cbdc9e4d3"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/desk_lamp_arm_01/desk_lamp_arm_01.bin",
+            "bytes": 736804,
+            "sha256": "07f34e32abecbaa63d28b9d12d6a0eb82b775a0f50c92327655909d72ff8489b"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ergonomic-chair",
+      "file": "models/studio/ergonomic-chair.glb",
+      "title": "人体工学椅",
+      "bytes": 71748,
+      "sha256": "444d38e99f85c5eeaf94d05c2698e160680696b6d3d2effa1a4c465b1da7aecf",
+      "extensions": [
+        "EXT_meshopt_compression",
+        "KHR_mesh_quantization"
+      ],
+      "textures": [],
+      "externalUriCount": 0,
+      "triangles": 14332,
+      "primitives": 5,
+      "boundsMetres": {
+        "min": [
+          -0.31676,
+          0.0002,
+          -0.34398
+        ],
+        "max": [
+          0.33505,
+          1.225,
+          0.33744
+        ]
+      },
+      "materialNames": [
+        "alloy",
+        "black",
+        "rubber",
+        "trim",
+        "fabric"
+      ],
+      "validation": {
+        "errors": 0,
+        "warnings": 0,
+        "info": 2
+      },
+      "source": {
+        "creation": "Original parametric geometry for the project",
+        "reference": "reference/parts.mjs",
+        "thirdPartyModel": false,
+        "license": "Project terms, not third-party CC0"
+      }
+    },
+    {
+      "name": "mechanical-keyboard",
+      "file": "models/studio/mechanical-keyboard.glb",
+      "title": "机械键盘",
+      "bytes": 31208,
+      "sha256": "ac5918cd318238ace2140eeb8983b5f7739e72fb4724cd12fb138b95c12590c6",
+      "extensions": [
+        "EXT_meshopt_compression",
+        "KHR_mesh_quantization"
+      ],
+      "textures": [],
+      "externalUriCount": 0,
+      "triangles": 2676,
+      "primitives": 6,
+      "boundsMetres": {
+        "min": [
+          -0.175,
+          0,
+          -0.068
+        ],
+        "max": [
+          0.175,
+          0.0405,
+          0.068
+        ]
+      },
+      "materialNames": [
+        "black",
+        "alloy",
+        "rubber",
+        "accent",
+        "fabric",
+        "key"
+      ],
+      "validation": {
+        "errors": 0,
+        "warnings": 0,
+        "info": 2
+      },
+      "source": {
+        "creation": "Original parametric geometry for the project",
+        "reference": "reference/parts.mjs",
+        "thirdPartyModel": false,
+        "license": "Project terms, not third-party CC0"
+      }
+    },
+    {
+      "name": "metal_office_desk",
+      "file": "models/studio/metal_office_desk.glb",
+      "title": "金属双柜书桌",
+      "bytes": 105508,
+      "sha256": "1efd7ba469de4c9d5629ded675213158d75c5ff078148c95beb60b9f2e62ced8",
+      "extensions": [
+        "EXT_meshopt_compression",
+        "EXT_texture_webp",
+        "KHR_mesh_quantization"
+      ],
+      "textures": [
+        {
+          "codec": "image/webp",
+          "size": "512x512",
+          "bytes": 7878
+        },
+        {
+          "codec": "image/webp",
+          "size": "512x512",
+          "bytes": 12488
+        },
+        {
+          "codec": "image/webp",
+          "size": "512x512",
+          "bytes": 28706
+        }
+      ],
+      "externalUriCount": 0,
+      "triangles": 6898,
+      "primitives": 1,
+      "boundsMetres": {
+        "min": [
+          -1,
+          3e-05,
+          -0.46906
+        ],
+        "max": [
+          1,
+          0.78747,
+          0.47805
+        ]
+      },
+      "materialNames": [
+        "metal_office_desk"
+      ],
+      "validation": {
+        "errors": 0,
+        "warnings": 1,
+        "info": 1
+      },
+      "source": {
+        "license": "CC0-1.0",
+        "credit": "Ulan Cabanilla",
+        "page": "https://polyhaven.com/a/metal_office_desk",
+        "download": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/metal_office_desk/metal_office_desk_1k.gltf",
+        "licensePage": "https://polyhaven.com/license",
+        "inputs": [
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/metal_office_desk/metal_office_desk_1k.gltf",
+            "bytes": 13510,
+            "sha256": "f07032a5ee89aacceebf10fd9fa192c22775ae81861cfb0bdb1594497179373c"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/metal_office_desk/metal_office_desk_nor_gl_1k.jpg",
+            "bytes": 170875,
+            "sha256": "f57eb004937e46392151b803e0cb1d88983958d01ad11d93df78a82cfcc6c407"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/metal_office_desk/metal_office_desk_diff_1k.jpg",
+            "bytes": 470831,
+            "sha256": "1f02e3e77e8f82a3600664c991bd45c1c187452d61e9ede4336c6f90f7fa3139"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/metal_office_desk/metal_office_desk_arm_1k.jpg",
+            "bytes": 721614,
+            "sha256": "752916dd9bf8a163dc7e0d3673900791ee6d558bbe23894263ac92b42387f51b"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/metal_office_desk/metal_office_desk.bin",
+            "bytes": 229700,
+            "sha256": "65b558f41a75ad4822e31cc2a97eb34ed359199279a6bfbd650deb27cef78767"
+          }
+        ]
+      }
+    },
+    {
+      "name": "potted_plant_02",
+      "file": "models/studio/potted_plant_02.glb",
+      "title": "大叶落地盆栽",
+      "bytes": 414600,
+      "sha256": "a63b23a97ce2999c8336ddf54e85657bd84dccb6c9d01455942531236f84589c",
+      "extensions": [
+        "EXT_meshopt_compression",
+        "EXT_texture_webp",
+        "KHR_mesh_quantization"
+      ],
+      "textures": [
+        {
+          "codec": "image/webp",
+          "size": "384x384",
+          "bytes": 7694
+        },
+        {
+          "codec": "image/webp",
+          "size": "384x384",
+          "bytes": 11752
+        },
+        {
+          "codec": "image/webp",
+          "size": "384x384",
+          "bytes": 9216
+        },
+        {
+          "codec": "image/webp",
+          "size": "384x384",
+          "bytes": 15568
+        },
+        {
+          "codec": "image/webp",
+          "size": "384x384",
+          "bytes": 19004
+        },
+        {
+          "codec": "image/webp",
+          "size": "384x384",
+          "bytes": 4876
+        }
+      ],
+      "externalUriCount": 0,
+      "triangles": 43261,
+      "primitives": 2,
+      "boundsMetres": {
+        "min": [
+          -0.39666,
+          5e-05,
+          -0.42032
+        ],
+        "max": [
+          0.3045,
+          0.84125,
+          0.23707
+        ]
+      },
+      "materialNames": [
+        "potted_plant_02_pot",
+        "potted_plant_02_leaves"
+      ],
+      "validation": {
+        "errors": 0,
+        "warnings": 2,
+        "info": 7
+      },
+      "source": {
+        "license": "CC0-1.0",
+        "credit": "Rico Cilliers",
+        "page": "https://polyhaven.com/a/potted_plant_02",
+        "download": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/potted_plant_02/potted_plant_02_1k.gltf",
+        "licensePage": "https://polyhaven.com/license",
+        "inputs": [
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/potted_plant_02/potted_plant_02_1k.gltf",
+            "bytes": 6653,
+            "sha256": "c533dcce0d1aa4379eb7db04601a04983f8df2422b28578de922655a416e64a9"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_leaves_diff_1k.jpg",
+            "bytes": 167700,
+            "sha256": "3643dce6e6c0a9f40129bd837ec1a11802e8f43ea43cb29e58219d82e0ac632b"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/potted_plant_02/potted_plant_02.bin",
+            "bytes": 1852244,
+            "sha256": "9c9812482c78a59789ed32fa842b4cbd9365e09c900c31ebb998e5efe627fe97"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_pot_rough_1k.jpg",
+            "bytes": 114886,
+            "sha256": "4e92ad8ee0f098050785d9a025e2c5a7d55bc7a7f7e1916cc7627fc7824a938f"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_leaves_rough_1k.jpg",
+            "bytes": 102396,
+            "sha256": "ac8959f70c0e91e77f3cd6fd3f73578b8aed64ac6c33fc34ac027a4e88276960"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_pot_diff_1k.jpg",
+            "bytes": 155244,
+            "sha256": "684949bf24821d7e951d46915366b5a388d2e4ccaaa9d5284e718c83604705e9"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_leaves_nor_gl_1k.jpg",
+            "bytes": 127232,
+            "sha256": "e0fe090ff7a511729c9bbe59df7288b400430fdab178529443dec75e0f06007d"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_pot_nor_gl_1k.jpg",
+            "bytes": 108343,
+            "sha256": "981a68721c8b7b9ac26b96d0210334599d5e8f529362f505082c071a0a58e86c"
+          }
+        ]
+      }
+    },
+    {
+      "name": "potted_plant_04",
+      "file": "models/studio/potted_plant_04.glb",
+      "title": "桌面小盆栽",
+      "bytes": 102208,
+      "sha256": "e970884a5eaa77b7a0d524a23f09df706631992946de438bda4365f3221be979",
+      "extensions": [
+        "EXT_meshopt_compression",
+        "EXT_texture_webp",
+        "KHR_mesh_quantization"
+      ],
+      "textures": [
+        {
+          "codec": "image/webp",
+          "size": "256x256",
+          "bytes": 14130
+        },
+        {
+          "codec": "image/webp",
+          "size": "256x256",
+          "bytes": 10360
+        },
+        {
+          "codec": "image/webp",
+          "size": "256x256",
+          "bytes": 7872
+        }
+      ],
+      "externalUriCount": 0,
+      "triangles": 8929,
+      "primitives": 1,
+      "boundsMetres": {
+        "min": [
+          -0.08395,
+          0.00038,
+          -0.08394
+        ],
+        "max": [
+          0.08395,
+          0.26783,
+          0.10081
+        ]
+      },
+      "materialNames": [
+        "potted_plant_04"
+      ],
+      "validation": {
+        "errors": 0,
+        "warnings": 1,
+        "info": 1
+      },
+      "source": {
+        "license": "CC0-1.0",
+        "credit": "James Ray Cock",
+        "page": "https://polyhaven.com/a/potted_plant_04",
+        "download": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/potted_plant_04/potted_plant_04_1k.gltf",
+        "licensePage": "https://polyhaven.com/license",
+        "inputs": [
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/potted_plant_04/potted_plant_04_1k.gltf",
+            "bytes": 7081,
+            "sha256": "b3a3bc3e97da75844999c4da07b7104b6c023f729a7c045979929b9504184339"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/potted_plant_04/potted_plant_04.bin",
+            "bytes": 241800,
+            "sha256": "158c1d27503d4845eb3573f00c01ae3f4f77f1d6ca8754c67bf1762745946f7f"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_nor_gl_1k.jpg",
+            "bytes": 817786,
+            "sha256": "66e4627f6691a2d8104a6c53a39b41daddbd5bad8103e73f372c39166a3dcb07"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_arm_1k.jpg",
+            "bytes": 478413,
+            "sha256": "7f3288345570ef700c851ea382ed267490ffc8c901ccc31f2ec5507e4d098e48"
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_diff_1k.jpg",
+            "bytes": 577545,
+            "sha256": "8693a971557fbafb12a24a2e23c1a04ab6b04ecdc4d26808c5ad3516a4971f24"
+          }
+        ]
+      }
+    },
+    {
+      "name": "teacup",
+      "file": "models/studio/teacup.glb",
+      "title": "瓷茶杯与碟",
+      "bytes": 79928,
+      "sha256": "12d71dc3e858f2c7ef27906d29ca6248a989cda520eb51c9a27ad8dca510b424",
+      "extensions": [
+        "EXT_meshopt_compression",
+        "EXT_texture_webp",
+        "KHR_materials_diffuse_transmission",
+        "KHR_mesh_quantization"
+      ],
+      "textures": [
+        {
+          "codec": "image/webp",
+          "size": "256x128",
+          "bytes": 1768
+        },
+        {
+          "codec": "image/webp",
+          "size": "256x128",
+          "bytes": 572
+        },
+        {
+          "codec": "image/webp",
+          "size": "256x128",
+          "bytes": 7464
+        },
+        {
+          "codec": "image/webp",
+          "size": "256x256",
+          "bytes": 4302
+        },
+        {
+          "codec": "image/webp",
+          "size": "256x256",
+          "bytes": 1300
+        },
+        {
+          "codec": "image/webp",
+          "size": "256x256",
+          "bytes": 17172
+        }
+      ],
+      "externalUriCount": 0,
+      "triangles": 6198,
+      "primitives": 2,
+      "boundsMetres": {
+        "min": [
+          -0.07427,
+          -0.00068,
+          -0.07942
+        ],
+        "max": [
+          0.0743,
+          0.06971,
+          0.07432
+        ]
+      },
+      "materialNames": [
+        "tea_cup",
+        "tea_saucer"
+      ],
+      "validation": {
+        "errors": 0,
+        "warnings": 2,
+        "info": 2
+      },
+      "source": {
+        "license": "CC0-1.0",
+        "credit": "Polyhaven.com and Eric Chadwick (2023)",
+        "page": "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/DiffuseTransmissionTeacup",
+        "download": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/DiffuseTransmissionTeacup/glTF-Binary/DiffuseTransmissionTeacup.glb",
+        "licensePage": "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/DiffuseTransmissionTeacup#legal",
+        "inputs": [
+          {
+            "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/DiffuseTransmissionTeacup/glTF-Binary/DiffuseTransmissionTeacup.glb",
+            "bytes": 4795028,
+            "sha256": "d4f567186fea262819aac6664cb9d7cef7f4600406038046771a69e10363935b"
+          }
+        ]
+      }
+    },
+    {
+      "name": "workstation",
+      "file": "models/studio/workstation.glb",
+      "title": "双风扇主机塔",
+      "bytes": 39884,
+      "sha256": "7c8ec5008bace659208397d49fd70f0adf3de099ccd4a2b2d34748df0be9cdba",
+      "extensions": [
+        "EXT_meshopt_compression",
+        "KHR_mesh_quantization"
+      ],
+      "textures": [],
+      "externalUriCount": 0,
+      "triangles": 5912,
+      "primitives": 5,
+      "boundsMetres": {
+        "min": [
+          -0.10898,
+          0,
+          -0.2125
+        ],
+        "max": [
+          0.10898,
+          0.4465,
+          0.2425
+        ]
+      },
+      "materialNames": [
+        "black",
+        "rubber",
+        "alloy",
+        "power",
+        "trim"
+      ],
+      "validation": {
+        "errors": 0,
+        "warnings": 0,
+        "info": 2
+      },
+      "source": {
+        "creation": "Original parametric geometry for the project",
+        "reference": "reference/parts.mjs",
+        "thirdPartyModel": false,
+        "license": "Project terms, not third-party CC0"
+      }
+    }
+  ]
+}
