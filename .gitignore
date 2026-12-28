@@ -1,5 +1,4 @@
-/dist/project-stars.json
-/chat/.env*
-!/chat/.env.example
-/chat/approved/
-/chat/__pycache__/
+/node_modules/
+/dist/
+.env.local
+.env.*.local

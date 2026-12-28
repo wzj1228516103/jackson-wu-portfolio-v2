@@ -53,5 +53,5 @@ function readCalendar(html) {
 const [input] = process.argv.slice(2);
 if (!input) throw new Error("Usage: node scripts/build-calendar.mjs <GitHub calendar HTML>");
 const data = readCalendar(await readFile(input, "utf8"));
-await writeFile(new URL("../dist/contributions.json", import.meta.url), JSON.stringify(data) + "\n");
+await writeFile(new URL("../public/contributions.json", import.meta.url), JSON.stringify(data) + "\n");
 console.log("Generated " + data.days.length + " daily entries from GitHub (" + data.total + " contributions).");

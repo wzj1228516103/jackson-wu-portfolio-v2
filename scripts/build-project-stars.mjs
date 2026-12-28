@@ -1,10 +1,10 @@
 import { readFile, writeFile } from "node:fs/promises";
 
-const dist = new URL("../dist/", import.meta.url);
-const html = await readFile(new URL("index.html", dist), "utf8");
+const source = new URL("../src/data/portfolioData.ts", import.meta.url);
+const text = await readFile(source, "utf8");
 const repositories = new Set(
-  [...html.matchAll(/\sdata-github-repo\s*=\s*(["'])([\w-]+\/[\w.-]+)\1/g)]
-    .map(([, , repository]) => repository)
+  [...text.matchAll(/\bgithubRepo:\s*["']([\w-]+\/[\w.-]+)["']/g)]
+    .map(([, repository]) => repository)
 );
 
 async function fetchStars(repository) {
@@ -31,5 +31,5 @@ async function fetchStars(repository) {
 
 const entries = await Promise.all([...repositories].map(fetchStars));
 const counts = Object.fromEntries(entries.filter(entry => entry !== null));
-await writeFile(new URL("project-stars.json", dist), JSON.stringify(counts) + "\n");
+await writeFile(new URL("../public/project-stars.json", import.meta.url), JSON.stringify(counts) + "\n");
 console.log("Generated star counts for " + Object.keys(counts).length + " of " + repositories.size + " repositories.");
