@@ -880,30 +880,56 @@ export function createScene(ctx: SceneMountContext): InteractiveSceneController 
   const keyboardMats: THREE.MeshStandardMaterial[] = [];
   const serverMats: THREE.MeshStandardMaterial[] = [];
 
-  // Async GLB Loader (Meshopt ONLY, zero Draco, true AbortController cancellation + pendingModels leak guard)
+  // Async GLB Loader (Meshopt ONLY, zero Draco, true AbortController cancellation + per-batch invalidation)
+  interface GlbBatchControl {
+    failed: boolean;
+    controller: AbortController;
+  }
+
   let disposed = false;
   let decorStarted = false;
-  const abortController = new AbortController();
+  const sceneAbortController = new AbortController();
+  const activeBatches = new Set<GlbBatchControl>();
   const pendingModels = new Set<THREE.Object3D>();
   const gltfLoader = new GLTFLoader();
   gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 
-  function flushPendingModels(): void {
-    for (const obj of pendingModels) {
-      disposeObject3D(obj);
-    }
-    pendingModels.clear();
+  function createBatchControl(): GlbBatchControl {
+    const batch: GlbBatchControl = {
+      failed: false,
+      controller: new AbortController(),
+    };
+    activeBatches.add(batch);
+    return batch;
   }
 
-  async function fetchAndParseGlb(name: string): Promise<THREE.Group | null> {
-    if (disposed) return null;
+  function invalidateBatch(batch: GlbBatchControl): void {
+    batch.failed = true;
+    if (!batch.controller.signal.aborted) {
+      batch.controller.abort();
+    }
+  }
+
+  function flushPendingModels(): void {
+    if (pendingModels.size === 0) return;
+    const snapshot = Array.from(pendingModels);
+    pendingModels.clear();
+    for (const obj of snapshot) {
+      disposeObject3D(obj);
+    }
+  }
+
+  async function fetchAndParseGlb(name: string, batch: GlbBatchControl): Promise<THREE.Group | null> {
+    const { signal } = batch.controller;
+    if (disposed || batch.failed || signal.aborted) return null;
     const url = MODEL_PATHS[name];
-    const res = await fetch(url, { signal: abortController.signal });
+    const res = await fetch(url, { signal });
+    if (disposed || batch.failed || signal.aborted) return null;
     if (!res.ok) throw new Error(`GLB HTTP ${res.status}: ${name}`);
     const buffer = await res.arrayBuffer();
-    if (disposed) return null;
+    if (disposed || batch.failed || signal.aborted) return null;
     const gltf = await gltfLoader.parseAsync(buffer, "");
-    if (disposed) {
+    if (disposed || batch.failed || signal.aborted) {
       disposeObject3D(gltf.scene);
       return null;
     }
@@ -975,11 +1001,12 @@ export function createScene(ctx: SceneMountContext): InteractiveSceneController 
   async function loadDecorModels(): Promise<void> {
     if (disposed || decorStarted) return;
     decorStarted = true;
+    const decorBatch = createBatchControl();
     try {
       const decorEntries = await Promise.all(
-        DECOR_MODELS.map(async (name) => [name, await fetchAndParseGlb(name)] as const)
+        DECOR_MODELS.map(async (name) => [name, await fetchAndParseGlb(name, decorBatch)] as const)
       );
-      if (disposed) {
+      if (disposed || decorBatch.failed || decorBatch.controller.signal.aborted) {
         flushPendingModels();
         return;
       }
@@ -1003,9 +1030,13 @@ export function createScene(ctx: SceneMountContext): InteractiveSceneController 
         renderer.render(scene, orthoCam);
       }
     } catch (err) {
+      const cancelledByDispose = disposed || sceneAbortController.signal.aborted;
+      invalidateBatch(decorBatch);
       flushPendingModels();
-      if (disposed || abortController.signal.aborted) return;
+      if (cancelledByDispose) return;
       console.error("[SceneA] Decor GLB load failed:", err);
+    } finally {
+      activeBatches.delete(decorBatch);
     }
   }
 
@@ -1018,11 +1049,12 @@ export function createScene(ctx: SceneMountContext): InteractiveSceneController 
 
   // Stage 1 (Core 6 GLBs: 577,664 B) -> show scene fast -> Stage 2 (Decor 3 GLBs: 596,736 B)
   void (async () => {
+    const coreBatch = createBatchControl();
     try {
       const coreEntries = await Promise.all(
-        CORE_MODELS.map(async (name) => [name, await fetchAndParseGlb(name)] as const)
+        CORE_MODELS.map(async (name) => [name, await fetchAndParseGlb(name, coreBatch)] as const)
       );
-      if (disposed) {
+      if (disposed || coreBatch.failed || coreBatch.controller.signal.aborted) {
         flushPendingModels();
         return;
       }
@@ -1147,10 +1179,14 @@ export function createScene(ctx: SceneMountContext): InteractiveSceneController 
         void loadDecorModels();
       }
     } catch (err) {
+      const cancelledByDispose = disposed || sceneAbortController.signal.aborted;
+      invalidateBatch(coreBatch);
       flushPendingModels();
-      if (disposed || abortController.signal.aborted) return;
+      if (cancelledByDispose) return;
       console.error("[SceneA] GLB load failed:", err);
       ctx.onSceneAssetsError?.();
+    } finally {
+      activeBatches.delete(coreBatch);
     }
   })();
 
@@ -1292,7 +1328,11 @@ export function createScene(ctx: SceneMountContext): InteractiveSceneController 
     dispose() {
       disposed = true;
       document.removeEventListener("visibilitychange", onVisibilityForDecor);
-      abortController.abort();
+      sceneAbortController.abort();
+      for (const batch of activeBatches) {
+        invalidateBatch(batch);
+      }
+      activeBatches.clear();
       flushPendingModels();
       if (keySpot.shadow.map) {
         keySpot.shadow.map.dispose();

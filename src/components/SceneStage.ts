@@ -1052,7 +1052,7 @@ export class SceneStage {
     }
     if (this.envTargetPromise) return this.envTargetPromise;
 
-    this.envTargetPromise = (async () => {
+    const pending = (async () => {
       const { RoomEnvironment } = await import("three/examples/jsm/environments/RoomEnvironment.js");
       if (
         this.destroyed ||
@@ -1064,24 +1064,57 @@ export class SceneStage {
         return null;
       }
       if (runtime.envTarget) return runtime.envTarget.texture;
-      const pmrem = new runtime.THREE.PMREMGenerator(runtime.renderer);
-      const env = new RoomEnvironment();
-      const target = pmrem.fromScene(env, 0.04);
-      env.dispose();
-      pmrem.dispose();
+
+      let pmrem: ThreeTypes.PMREMGenerator | null = null;
+      let roomEnv: InstanceType<typeof RoomEnvironment> | null = null;
+      let target: ThreeTypes.WebGLRenderTarget | null = null;
+      try {
+        pmrem = new runtime.THREE.PMREMGenerator(runtime.renderer);
+        roomEnv = new RoomEnvironment();
+        target = pmrem.fromScene(roomEnv, 0.04);
+      } finally {
+        try {
+          roomEnv?.dispose();
+        } finally {
+          pmrem?.dispose();
+        }
+      }
+
+      const contextLost = (() => {
+        try {
+          return runtime.renderer.getContext().isContextLost();
+        } catch {
+          return true;
+        }
+      })();
+      if (
+        this.destroyed ||
+        this.shouldUseStaticMode() ||
+        this.webglFailed ||
+        this.runtime !== runtime ||
+        contextLost
+      ) {
+        target.dispose();
+        return null;
+      }
       runtime.envTarget = target;
       return target.texture;
     })()
       .then((tex) => {
-        if (!tex) this.envTargetPromise = null;
+        if (this.envTargetPromise === pending && !tex) {
+          this.envTargetPromise = null;
+        }
         return tex;
       })
       .catch((err) => {
-        this.envTargetPromise = null;
+        if (this.envTargetPromise === pending) {
+          this.envTargetPromise = null;
+        }
         throw err;
       });
 
-    return this.envTargetPromise;
+    this.envTargetPromise = pending;
+    return pending;
   }
 
   private disposeSharedEnv(): void {
